@@ -73,9 +73,12 @@
   }
 
   // "Office to Hotel", "Pg to Delhi Airport" → trips
+  // Words that mean money moved to someone, not a journey ("Money to parents", "Sent to Akki")
+  const NOT_A_TRIP = ['money', 'sent', 'send', 'paid', 'pay', 'transfer', 'gift', 'return', 'loan', 'refund'];
   function looksLikeRoute(name) {
     const t = tokens(name);
     const i = t.indexOf('to');
+    if (t.some(w => NOT_A_TRIP.includes(w))) return false;
     return i > 0 && i < t.length - 1 && t.length <= 6;
   }
 

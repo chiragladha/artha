@@ -10,3 +10,8 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
+
+# QC artifacts
+tests/node_modules/
+tests/package*.json
+tests/qc-*.png

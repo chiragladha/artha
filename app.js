@@ -990,12 +990,12 @@ async function importFromSheets() {
 
   let totalImported = 0, errors = [];
 
-  // ── FULL REPLACE: clear all sheet-sourced data before re-importing ──
-  // This ensures deleted rows in the sheet disappear in Artha,
-  // and CC transactions can't accumulate duplicates.
+  // ── FULL REPLACE, but safely: keep a backup and restore it if anything fails,
+  // so a broken sync can never leave you with an empty (or demo) dashboard.
+  const backup = { transactions: transactions.slice(), cc: ccTransactions.slice(), petrol: petrolEntries.slice() };
+  const restore = () => { transactions = backup.transactions; ccTransactions = backup.cc; petrolEntries = backup.petrol; save(); };
   transactions = transactions.filter(t => !t.source || t.source === 'manual' || t.source === 'gmail');
   ccTransactions = ccTransactions.filter(t => !t.source || t.source === 'manual');
-  save(); // persist cleared state
 
   try {
     // ── Import expense year tabs: 2024, 2025, 2026 ──
@@ -1071,6 +1071,10 @@ async function importFromSheets() {
         console.warn(`⚠️ Could not import ${year}:`, err.message);
         errors.push(`${year}: ${err.message}`);
       }
+    }
+
+    if (!transactions.some(t => String(t.source || '').startsWith('sheets_'))) {
+      throw new Error('No expense rows came back from the Sheet (' + (errors.join('; ') || 'empty') + ')');
     }
 
     // ── Learn from your own labels, then categorise everything ──
@@ -1209,9 +1213,12 @@ async function importFromSheets() {
     buildMonthOptions('dashboard-month-select');
     updateFilterMonth();
   } catch (err) {
-    statusEl.innerHTML = `<div style="padding:12px;background:var(--danger-bg);border:1px solid var(--danger);border-radius:8px;color:var(--danger);font-size:13px">❌ Error: ${err.message}. Make sure the sheet is shared as "Anyone with the link can view".</div>`;
-    showToast('Import failed — check sheet share settings', 'error');
+    restore();
+    statusEl.innerHTML = `<div style="padding:12px;background:var(--danger-bg);border:1px solid var(--danger);border-radius:8px;color:var(--danger);font-size:13px">❌ Sync failed, your previous data is kept. ${err.message}</div>`;
+    showToast('Sync failed. Your previous data is kept.', 'error');
+    return false;
   }
+  return true;
 }
 
 // ── Clear & Re-sync ────────────────────────────────────────
@@ -1260,7 +1267,8 @@ async function manualSync() {
   btn.innerHTML = `${spinIcon} Fetching Sheets...`;
   statusEl.textContent = 'Pulling latest data from Google Sheets...';
   try {
-    await importFromSheets();
+    const ok = await importFromSheets();
+    if (!ok) throw new Error('previous data kept');
     const now = new Date();
     const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
     statusEl.textContent = `Last sync: ${now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}, ${timeStr}`;
