@@ -14,6 +14,7 @@ situations that have broken Artha before:
   S6  every page + key actions: add, re-categorise (survives re-sync), delete
   S7  phone width: nothing wider than the screen, bottom nav visible
   S8  engine unit checks (categoriser + forecast) in Node
+  S9  private Sheet: connect link, wrong key, device not connected, SW never caches Sheet data
 
 Exit code 0 = all passed. Anything else = do not push.
 Needs: pip install playwright (Chrome at $CHROME or Playwright's Chromium),
@@ -28,6 +29,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = os.path.join(ROOT, 'tests')
 PORT = 8799
 RESULTS = []
+API_URL = 'https://script.google.com/macros/s/QC_TEST/exec'
+API_KEY = 'qc-test-key-0123456789abcdef'
+API_CFG = json.dumps({'url': API_URL, 'key': API_KEY})
 
 
 def check(name, ok, detail=''):
@@ -105,16 +109,20 @@ def main():
     httpd = serve()
     base = f'http://127.0.0.1:{PORT}/index.html'
     sheet_mode = {'v': 'ok'}  # ok | down | empty
+    api_calls = []
 
-    def gviz(route):
+    def api(route):  # stands in for artha-api.gs
         url = route.request.url
-        cb = re.search(r'responseHandler:([^&]+)', url).group(1)
-        sheet = unquote(re.search(r'sheet=([^&]+)', url).group(1))
+        api_calls.append(url)
+        cb = re.search(r'callback=([^&]+)', url).group(1)
+        key = unquote(re.search(r'key=([^&]+)', url).group(1)) if 'key=' in url else ''
         if sheet_mode['v'] == 'down':
             return route.fulfill(status=500, body='down')
-        t = tables.get(sheet) if sheet_mode['v'] == 'ok' else None
-        body = f'{cb}({json.dumps({"table": t})})' if t else f'{cb}({{}})'
-        route.fulfill(status=200, content_type='application/javascript', body=body)
+        if key != API_KEY:
+            body = {'ok': False, 'error': 'Wrong key: open the latest connect link'}
+        else:
+            body = {'ok': True, 'tabs': tables if sheet_mode['v'] == 'ok' else {}}
+        route.fulfill(status=200, content_type='application/javascript', body=f'{cb}({json.dumps(body)})')
 
     with sync_playwright() as p:
         chrome = os.environ.get('CHROME') or next((c for c in ['/usr/bin/google-chrome', '/usr/bin/chromium'] if os.path.exists(c)), None)
@@ -122,7 +130,8 @@ def main():
 
         def new_page(viewport=(1400, 950), block_engine=False):
             ctx = browser.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, service_workers='block')
-            ctx.route(re.compile(r'https://docs\.google\.com/.*'), gviz)
+            ctx.route(re.compile(r'https://script\.google\.com/.*'), api)
+            ctx.route(re.compile(r'https://docs\.google\.com/.*'), lambda r: r.fulfill(status=403, body='private'))
             ctx.route(re.compile(r'https://cdn\.jsdelivr\.net/.*'), lambda r: r.fulfill(status=200, content_type='application/javascript', body=chartjs))
             ctx.route(re.compile(r'https://(fonts\.googleapis|fonts\.gstatic|accounts\.google)\.com/.*'), lambda r: r.fulfill(status=200, body=''))
             if block_engine:
@@ -147,7 +156,12 @@ def main():
 
         print('S1 fresh browser')
         ctx, pg, errs = new_page()
-        pg.goto(base); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(800)
+        pg.goto(base); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(500)
+        check('S9 not connected: says so instead of syncing', 'Not connected' in pg.inner_text('#sync-status'))
+        from urllib.parse import quote
+        pg.goto(base + '#connect=' + quote(API_URL, safe='') + '|' + API_KEY); pg.wait_for_timeout(800)
+        check('S9 connect link stores the connection', pg.evaluate("JSON.parse(localStorage.getItem('artha_api') || 'null')") == json.loads(API_CFG))
+        check('S9 connect link removes the key from the address bar', '#connect' not in pg.url)
         check('S1 first sync succeeds', sync(pg) is True)
         n_expected = len(rows)
         n_got = pg.evaluate("transactions.filter(t => String(t.source).startsWith('sheets_')).length")
@@ -200,6 +214,21 @@ def main():
             check(f'S3 sheet {mode}: no page errors', not real, '; '.join(real[:3]))
             ctx.close()
 
+        print('S9 wrong key')
+        ctx, pg, errs = new_page()
+        pg.goto(base)
+        pg.evaluate('s => { localStorage.clear(); for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); }', json.loads(saved_state))
+        pg.evaluate("u => localStorage.setItem('artha_api', JSON.stringify({url: u, key: 'wrong-key-wrong-key-123'}))", API_URL)
+        pg.reload(); pg.wait_for_timeout(600)
+        before = pg.evaluate('transactions.length')
+        ok = pg.evaluate('importFromSheets()')
+        check('S9 wrong key: sync fails and data is kept', ok is False and pg.evaluate('transactions.length') == before)
+        check('S9 wrong key: tells the user why', 'key' in pg.inner_text('#sheets-import-status').lower())
+        ctx.close()
+        sw = open(os.path.join(ROOT, 'sw.js')).read()
+        check('S9 service worker never caches Sheet data', "script.google.com" in sw and 'never cached' in sw)
+        check('S9 no Sheet ID or key in public files', not re.search(r'1L22_p2ZHMus', ''.join(open(os.path.join(ROOT, f)).read() for f in ['app.js', 'index.html', 'engine.js', 'artha-api.gs'])))
+
         print('S5 engine.js missing')
         ctx, pg, errs = new_page(block_engine=True)
         loads = []
@@ -211,7 +240,7 @@ def main():
 
         print('S6 every page and key actions')
         ctx, pg, errs = new_page()
-        pg.goto(base); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(600)
+        pg.goto(base); pg.evaluate('c => { localStorage.clear(); localStorage.setItem("artha_api", c); }', API_CFG); pg.reload(); pg.wait_for_timeout(600)
         sync(pg)
         for page in ['dashboard', 'transactions', 'analytics', 'creditcards', 'petrol', 'owed', 'settings']:
             pg.evaluate(f"navigateTo('{page}')"); pg.wait_for_timeout(250)
@@ -235,7 +264,7 @@ def main():
 
         print('S7 phone width')
         ctx, pg, errs = new_page(viewport=(390, 844))
-        pg.goto(base); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(600)
+        pg.goto(base); pg.evaluate('c => { localStorage.clear(); localStorage.setItem("artha_api", c); }', API_CFG); pg.reload(); pg.wait_for_timeout(600)
         sync(pg)
         for page in ['dashboard', 'transactions', 'analytics', 'creditcards', 'settings']:
             pg.evaluate(f"navigateTo('{page}')"); pg.wait_for_timeout(250)
@@ -246,7 +275,7 @@ def main():
         ctx.close()
 
         pg_ctx, pg, errs = new_page()
-        pg.goto(base); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(600); sync(pg)
+        pg.goto(base); pg.evaluate('c => { localStorage.clear(); localStorage.setItem("artha_api", c); }', API_CFG); pg.reload(); pg.wait_for_timeout(600); sync(pg)
         pg.evaluate("navigateTo('dashboard')"); pg.wait_for_timeout(400)
         pg.screenshot(path=os.path.join(TESTS, 'qc-desktop.png'))
         pg_ctx.close()

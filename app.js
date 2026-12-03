@@ -758,6 +758,7 @@ function sendReminder(id) {
 
 // ── Settings ───────────────────────────────────────────────
 function renderSettings() {
+  renderConnection();
   const cfg = DB.get('email_config', {});
   if (cfg.senderEmail) document.getElementById('sender-email').value = cfg.senderEmail;
 
@@ -788,6 +789,31 @@ function renderSettings() {
   if (gCfg.connected) {
     document.getElementById('gmail-status').innerHTML = '<span class="status-dot connected"></span> Connected';
   }
+}
+
+function renderConnection() {
+  const cfg = getApiConfig();
+  const st = document.getElementById('api-status');
+  if (st) st.textContent = cfg ? 'Connected on this device' : 'Not connected on this device';
+  const u = document.getElementById('api-url');
+  if (u && cfg && !u.value) u.value = cfg.url;
+}
+
+function saveConnection() {
+  try {
+    setApiConfig(document.getElementById('api-url').value, document.getElementById('api-key').value);
+    document.getElementById('api-key').value = '';
+    renderConnection();
+    showToast('Saved. Syncing now…', 'success');
+    manualSync();
+  } catch (e) {
+    showToast(e.message, 'error');
+  }
+}
+
+function disconnectSheet() {
+  DB.set('api', null); _apiCache = null; renderConnection();
+  showToast('Disconnected on this device');
 }
 
 function saveKeywords() {
@@ -919,30 +945,72 @@ function parseIndianDate(str) {
   return isNaN(d) ? null : d.toISOString().slice(0, 10);
 }
 
-// ── Google Sheets Direct Sync ──────────────────────────────
-const SHEET_ID = '1L22_p2ZHMusfzzcXJUfSRVBnrUiA0tCTt9qcwbzJmYg';
-
+// ── Google Sheet connection ────────────────────────────────
+// Your Sheet is private. Artha reads it through your own Apps Script web app
+// (artha-api.gs), which answers only when the request carries your secret key.
+// The URL and key are stored on this device only (Settings, or a connect link).
 let _jsonpCounter = 0;
+let _apiCache = null; // { at, promise } for one sync
 
-// Returns raw Google Viz table: { cols: [...], rows: [...] }
-function fetchSheetRaw(sheetName) {
-  return new Promise((resolve, reject) => {
-    const cb = '_artha' + (++_jsonpCounter);
-    const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json;responseHandler:${cb}&sheet=${encodeURIComponent(sheetName)}`;
+function getApiConfig() {
+  const cfg = DB.get('api', null);
+  return cfg && cfg.url && cfg.key ? cfg : null;
+}
+
+function setApiConfig(url, key) {
+  url = String(url || '').trim(); key = String(key || '').trim();
+  if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) throw new Error('That is not an Apps Script web app address (it starts with https://script.google.com/)');
+  if (key.length < 16) throw new Error('That key looks too short');
+  DB.set('api', { url, key });
+  _apiCache = null;
+}
+
+// A connect link opened while Artha is already open only changes the #part, so listen for it too
+window.addEventListener('hashchange', () => { if (handleConnectLink()) { DB.set('last_sync', ''); manualSync(); } });
+
+// Handles links like  https://.../artha/#connect=<url>|<key>  (the part after # never reaches a server)
+function handleConnectLink() {
+  const m = /^#connect=([^|]+)\|(.+)$/.exec(location.hash);
+  if (!m) return false;
+  try {
+    setApiConfig(decodeURIComponent(m[1]), decodeURIComponent(m[2]));
+    history.replaceState(null, '', location.pathname + location.search);
+    showToast('Connected to your Sheet on this device', 'success');
+    return true;
+  } catch (e) {
+    showToast('Connect link did not work: ' + e.message, 'error');
+    return false;
+  }
+}
+
+function fetchAllTabs() {
+  const cfg = getApiConfig();
+  if (!cfg) return Promise.reject(new Error('Not connected to your Sheet yet. Open your connect link, or add it in Settings.'));
+  if (_apiCache && Date.now() - _apiCache.at < 60000) return _apiCache.promise;
+  const promise = new Promise((resolve, reject) => {
+    const cb = '_arthaApi' + (++_jsonpCounter);
     const script = document.createElement('script');
-    const timer = setTimeout(() => { cleanup(); reject(new Error(`Timeout: "${sheetName}"`)); }, 15000);
-
+    const timer = setTimeout(() => { cleanup(); reject(new Error('Your Sheet did not answer in 30 seconds')); }, 30000);
     function cleanup() { clearTimeout(timer); delete window[cb]; script.remove(); }
-
     window[cb] = resp => {
       cleanup();
-      if (!resp?.table) { reject(new Error(`No data: "${sheetName}"`)); return; }
-      resolve(resp.table);
+      if (!resp || !resp.ok) { reject(new Error(resp && resp.error ? resp.error : 'Your Sheet sent no data')); return; }
+      resolve(resp.tabs || {});
     };
-    script.onerror = () => { cleanup(); reject(new Error(`Fetch fail: "${sheetName}"`)); };
-    script.src = url;
+    script.onerror = () => { cleanup(); reject(new Error('Could not reach your Apps Script. Check the address in Settings.')); };
+    script.src = cfg.url + (cfg.url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(cfg.key) + '&callback=' + cb + '&t=' + Date.now();
     document.head.appendChild(script);
   });
+  _apiCache = { at: Date.now(), promise };
+  promise.catch(() => { _apiCache = null; });
+  return promise;
+}
+
+// Returns one tab as { rows: [ { c: [ {v, f} ] } ] }
+async function fetchSheetRaw(sheetName) {
+  const tabs = await fetchAllTabs();
+  if (!tabs[sheetName]) throw new Error(`No tab named "${sheetName}"`);
+  return tabs[sheetName];
 }
 
 // Extract cell value as string — handles Google Date(y,m,d) and numbers
@@ -999,11 +1067,14 @@ async function importFromSheets() {
 
   try {
     // ── Import expense year tabs: 2024, 2025, 2026 ──
-    for (const year of ['2024', '2025', '2026']) {
+    _apiCache = null;
+    const allTabs = await fetchAllTabs(); // fails fast (and keeps your data) if not connected
+    const years = Object.keys(allTabs).filter(n => /^\d{4}$/.test(n.trim())).sort();
+    for (const year of years) {
       showStatus(`Importing ${year} expenses...`);
       try {
         // Try various possible tab name formats
-        const table = await tryFetchSheet([year, `${year} `, ` ${year}`, `2 ${year}`]);
+        const table = await fetchSheetRaw(year);
         let imported = 0;
 
         // Column layout from your sheet:
@@ -1365,11 +1436,16 @@ function init() {
   Chart.defaults.plugins.tooltip.titleColor = '#f0f0f8';
   Chart.defaults.plugins.tooltip.bodyColor = '#888aaa';
 
+  const justConnected = handleConnectLink();
+  if (justConnected) DB.set('last_sync', '');
+
   // Auto-sync from Google Sheets on load (with 30-min cooldown)
   const lastSync = DB.get('last_sync', '');
   const cooldownMs = 30 * 60 * 1000; // 30 minutes
   const sinceLastSync = lastSync ? Date.now() - new Date(lastSync).getTime() : Infinity;
-  if (sinceLastSync > cooldownMs) {
+  if (!getApiConfig()) {
+    document.getElementById('sync-status').textContent = 'Not connected: see Settings';
+  } else if (sinceLastSync > cooldownMs) {
     setTimeout(() => {
       manualSync();
     }, 2000); // Delay slightly so UI loads first

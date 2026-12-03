@@ -3,7 +3,7 @@
    v2 — Network-first for app files, cache-first for CDN assets
    ============================================================ */
 
-const CACHE_NAME = 'artha-v7';
+const CACHE_NAME = 'artha-v9';
 const APP_FILES = [
     './',
     './index.html',
@@ -40,11 +40,8 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
     const url = new URL(event.request.url);
 
-    // Network-first for Google Sheets API (JSONP scripts)
-    if (url.hostname === 'docs.google.com') {
-        event.respondWith(
-            fetch(event.request).catch(() => caches.match(event.request))
-        );
+    // Your Sheet's data (Apps Script) always goes straight to the network and is never cached
+    if (url.hostname.endsWith('script.google.com') || url.hostname.endsWith('googleusercontent.com')) {
         return;
     }
 

@@ -26,7 +26,7 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 
-    <link rel="stylesheet" href="styles.css?v=7" />
+    <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 
 <body>
@@ -690,16 +690,23 @@
                         </svg>
                     </div>
                     <div class="settings-content">
-                        <h3>Google Sheets Import</h3>
-                        <p>Import historical data from your existing expense sheet</p>
+                        <h3>Your Google Sheet</h3>
+                        <p>Artha reads your private Sheet through your own Apps Script (artha-api.gs). The address and key stay on this device. Easiest: open your connect link once on each device.</p>
+                        <div class="settings-status" id="api-status">Not connected on this device</div>
                         <div class="form-group">
-                            <label>Spreadsheet URL</label>
-                            <input type="text" class="form-input" id="sheets-url"
-                                placeholder="https://docs.google.com/spreadsheets/d/..."
-                                value="https://docs.google.com/spreadsheets/d/1L22_p2ZHMusfzzcXJUfSRVBnrUiA0tCTt9qcwbzJmYg" />
+                            <label for="api-url">Apps Script web app address</label>
+                            <input type="url" class="form-input" id="api-url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" />
+                        </div>
+                        <div class="form-group">
+                            <label for="api-key">Secret key</label>
+                            <input type="password" class="form-input" id="api-key" placeholder="From the Apps Script log" autocomplete="off" />
+                        </div>
+                        <div class="settings-actions" style="margin-bottom:10px">
+                            <button class="btn-primary" onclick="saveConnection()">Save and sync</button>
+                            <button class="btn-secondary" onclick="disconnectSheet()">Disconnect this device</button>
                         </div>
                         <div class="settings-actions">
-                            <button class="btn-secondary" onclick="importFromSheets()">Import Historical Data</button>
+                            <button class="btn-secondary" onclick="importFromSheets()">Sync now</button>
                             <button class="btn-primary" onclick="clearAndResync()"
                                 style="background:var(--danger)">Clear & Re-sync</button>
                         </div>
@@ -968,7 +975,7 @@
 
     <!-- If anything fails to load or crashes, say so on screen instead of showing ₹0 -->
     <script>
-        window.ARTHA_VERSION = '7';
+        window.ARTHA_VERSION = '9';
         function arthaShowError(msg) {
             if (document.getElementById('artha-error')) return;
             const bar = document.createElement('div');
@@ -984,8 +991,8 @@
         window.addEventListener('error', e => arthaShowError(e.message || ('Could not load ' + (e.target && (e.target.src || e.target.href)))), true);
         window.addEventListener('unhandledrejection', e => arthaShowError(e.reason && e.reason.message || e.reason));
     </script>
-    <script src="engine.js?v=7"></script>
-    <script src="app.js?v=7"></script>
+    <script src="engine.js?v=9"></script>
+    <script src="app.js?v=9"></script>
 
     <!-- Service Worker Registration -->
     <script>
