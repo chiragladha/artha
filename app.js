@@ -15,7 +15,10 @@ let petrolEntries = DB.get('petrol', []);
 let owedEntries = DB.get('owed', []);
 let gmailConfig = DB.get('gmail_config', { connected: false });
 let emailConfig = DB.get('email_config', {});
-let keywords = DB.get('keywords', getDefaultKeywords());
+const E = window.ArthaEngine;
+let keywords = migrateKeywords(DB.get('keywords', null));
+let catRules = DB.get('rules', {});      // your corrections: { normalised name: category }
+let learnedCats = DB.get('learned', {}); // learned from your labelled Sheet rows
 let sortCol = 'date', sortDir = -1;
 
 // ── Categories & Config ────────────────────────────────────
@@ -30,32 +33,34 @@ const CAT_EMOJI = {
   'Tech': '💻', 'Experience': '🎭', 'Lifestyle': '✨', 'Credit Card Spends': '💳', 'Others': '📦'
 };
 
-function getDefaultKeywords() {
-  return {
-    'Food': ['lunch', 'dinner', 'breakfast', 'zomato', 'swiggy', 'blinkit', 'cafe', 'coffee', 'maggi', 'restaurant', 'chai', 'food', 'snack', 'pizza', 'biryani', 'thali', 'mess', 'hotel', 'juice', 'nathd'],
-    'Travel': ['uber', 'ola', 'train', 'flight', 'bus', 'irctc', 'rapido', 'metro', 'cab', 'taxi', 'auto', 'petrol', 'fuel', 'rapido', 'parking', 'toll'],
-    'Investment': ['sip', 'mutual fund', 'zerodha', 'groww', 'nifty', 'stocks', 'ppf', 'fd', 'nps', 'investment', 'mf', 'kuvera', 'coin', 'trading'],
-    'Rent': ['rent', 'maintenance', 'society', 'electricity', 'water bill', 'gas', 'housing', 'flat', 'pg'],
-    'Tech': ['spotify', 'netflix', 'apple', 'amazon prime', 'jio', 'airtel', 'software', 'recharge', 'internet', 'phone', 'mobile', 'hotstar', 'youtube', 'prime', 'adobe', 'canva'],
-    'Experience': ['movie', 'concert', 'event', 'entertainment', 'game', 'match', 'show', 'theatre', 'park', 'trip', 'tour', 'experience'],
-    'Lifestyle': ['shopping', 'clothes', 'gym', 'salon', 'razorpay', 'myntra', 'amazon', 'flipkart', 'beauty', 'haircut', 'spa', 'grooming', 'fashion'],
-    'Credit Card Spends': ['credit card bill', 'cc bill', 'card payment', 'hdfc bill', 'icici bill', 'axis bill', 'sbi card'],
-    'Others': []
-  };
+// Keywords now match whole words. Older saved lists are merged into the new defaults once,
+// dropping words that caused wrong matches with the old "contains" logic.
+const KEYWORDS_VERSION = 2;
+const RETIRED_KEYWORDS = ['hotel', 'gas', 'flat', 'phone', 'mobile', 'apple', 'prime', 'park', 'nathd', 'youtube', 'razorpay'];
+function migrateKeywords(saved) {
+  const defaults = E.getDefaultKeywords();
+  if (!saved) return defaults;
+  if (DB.get('keywords_version', 1) >= KEYWORDS_VERSION) return saved;
+  const merged = {};
+  CATEGORIES.forEach(cat => {
+    const extra = (saved[cat] || []).filter(k => !RETIRED_KEYWORDS.includes(String(k).toLowerCase().trim()));
+    merged[cat] = [...new Set([...(defaults[cat] || []), ...extra])];
+  });
+  DB.set('keywords', merged);
+  DB.set('keywords_version', KEYWORDS_VERSION);
+  return merged;
 }
 
 // ── Categorise ─────────────────────────────────────────────
-function categorise(name) {
-  if (!name) return 'Others';
-  const n = name.toLowerCase();
-  for (const cat of CATEGORIES.slice(0, -1)) {
-    const kws = keywords[cat] || [];
-    if (kws.some(k => n.includes(k.toLowerCase()))) return cat;
-  }
-  return 'Others';
+// Priority: your correction in Artha → your Sheet's "Key" column → learned from your past labels
+// → whole-word keywords → "A to B" trips → Others
+function categoriseFull(name, sheetCat) {
+  return E.categorise(name, { rules: catRules, learned: learnedCats, keywords }, sheetCat);
 }
+function categorise(name, sheetCat) { return categoriseFull(name, sheetCat).category; }
 
 // ── Helpers ────────────────────────────────────────────────
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function fmtAmt(v) { return '₹' + Math.abs(v).toLocaleString('en-IN', { maximumFractionDigits: 0 }); }
 function fmtDate(d) { if (!d) return '—'; const dt = new Date(d); return isNaN(dt) ? d : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' }); }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
@@ -85,6 +90,8 @@ function save() {
   DB.set('petrol', petrolEntries);
   DB.set('owed', owedEntries);
   DB.set('keywords', keywords);
+  DB.set('rules', catRules);
+  DB.set('learned', learnedCats);
 }
 
 // ── Navigation ─────────────────────────────────────────────
@@ -164,15 +171,28 @@ function updateDashboard() {
   const txnCount = monthTxns.length;
   const avgAmt = txnCount ? total / txnCount : 0;
 
-  // Forecast
-  const today = new Date(); const daysInMonth = new Date(y, m, 0).getDate();
-  const daysPassed = mk === monthKey(todayISO()) ? today.getDate() : daysInMonth;
-  const forecast = daysPassed ? Math.round(total / daysPassed * daysInMonth) : total;
+  // Forecast: spent so far + monthly bills still due + everyday pace × days left
+  const proj = E.projectMonth(transactions, mk, new Date());
+  const forecast = proj.projected;
 
   document.getElementById('stat-total').textContent = fmtAmt(total);
   document.getElementById('stat-txn-count').textContent = txnCount;
   document.getElementById('stat-avg').textContent = `Avg ${fmtAmt(avgAmt)}/txn`;
   document.getElementById('stat-forecast').textContent = fmtAmt(forecast);
+  const fNote = document.getElementById('stat-forecast-note');
+  if (fNote) {
+    if (proj.complete) {
+      fNote.textContent = 'Month finished';
+      fNote.title = '';
+    } else {
+      const bits = [];
+      if (proj.fixedPending) bits.push(`${fmtAmt(proj.fixedPending)} bills still due`);
+      bits.push(`${fmtAmt(proj.dailyPace)}/day everyday spend`);
+      if (proj.surprises) bits.push(`${fmtAmt(proj.surprises)} usual extras`);
+      fNote.textContent = bits.join(' · ');
+      fNote.title = proj.pending.length ? 'Still due: ' + proj.pending.map(p => `${p.name} ~${fmtAmt(p.expected)}`).join(', ') : '';
+    }
+  }
   document.getElementById('dashboard-subtitle').textContent = monthLabel(mk);
 
   const pct = prevTotal ? Math.round((total - prevTotal) / prevTotal * 100) : 0;
@@ -326,9 +346,34 @@ function sortBy(col) {
   renderTransactions();
 }
 
+// Changing a category teaches Artha: every transaction with the same name moves too,
+// and future ones (including after a sync) land in the same category.
 function updateCategory(id, cat) {
   const t = transactions.find(t => t.id === id);
-  if (t) { t.category = cat; save(); showToast(`Moved to ${cat}`, 'success'); }
+  if (!t) return;
+  const key = E.normName(t.name);
+  if (key) catRules[key] = cat;
+  let moved = 0;
+  transactions.forEach(x => {
+    if (x.id === t.id || (key && E.normName(x.name) === key)) {
+      if (x.category !== cat) moved++;
+      x.category = cat; x.catSource = 'you';
+    }
+  });
+  save();
+  renderTransactions();
+  showToast(moved > 1 ? `Moved ${moved} "${t.name}" transactions to ${cat}. Artha will remember.` : `Moved to ${cat}. Artha will remember "${t.name}".`, 'success');
+}
+
+function forgetRule(key) {
+  delete catRules[key];
+  transactions.forEach(x => {
+    if (E.normName(x.name) === key && x.catSource === 'you') {
+      const r = categoriseFull(x.name, x.sheetCat);
+      x.category = r.category; x.catSource = r.source;
+    }
+  });
+  save(); renderSettings(); showToast('Rule removed');
 }
 
 function deleteTxn(id) {
@@ -379,25 +424,20 @@ function updateAnalytics() {
   const ytd = yearTxns.reduce((s, t) => s + t.amount, 0);
   document.getElementById('ytd-spent').textContent = fmtAmt(ytd);
 
-  // Monthly data
-  const mKeys = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
-  const mTotals = mKeys.map(mk => yearTxns.filter(t => monthKey(t.date) === mk).reduce((s, t) => s + t.amount, 0));
-  const filledMonths = mTotals.filter(v => v > 0);
-  const avg = filledMonths.length ? filledMonths.reduce((s, v) => s + v, 0) / filledMonths.length : 0;
-  document.getElementById('monthly-avg').textContent = fmtAmt(avg);
-
-  const projAnnual = avg * 12;
-  document.getElementById('projected-annual').textContent = fmtAmt(projAnnual);
-
-  const minIdx = mTotals.indexOf(Math.min(...filledMonths));
-  document.getElementById('best-month').textContent = filledMonths.length ? new Date(year, minIdx).toLocaleString('en-IN', { month: 'short' }) : '—';
-  document.getElementById('best-month-amt').textContent = filledMonths.length ? fmtAmt(Math.min(...filledMonths)) : '';
+  // Only finished months count toward the average and the lowest month.
+  // The current month is projected, not stretched from a partial total.
+  const ys = E.yearSummary(transactions, year, new Date());
+  const { mKeys, totals: mTotals } = ys;
+  document.getElementById('monthly-avg').textContent = fmtAmt(ys.avg);
+  document.getElementById('projected-annual').textContent = fmtAmt(ys.projectedAnnual);
+  document.getElementById('best-month').textContent = ys.lowest ? new Date(year, ys.lowest.idx).toLocaleString('en-IN', { month: 'short' }) : '—';
+  document.getElementById('best-month-amt').textContent = ys.lowest ? `${fmtAmt(ys.lowest.amount)} · finished months only` : 'No finished month yet';
 
   renderMonthlyBar(mKeys, mTotals, year);
   renderCategoryTrend(year);
   renderMoMTable(mKeys, mTotals);
   renderTopMerchants(yearTxns);
-  renderForecast(mKeys, mTotals, avg, year);
+  renderForecast(mKeys, mTotals, ys, year);
 }
 
 function renderMonthlyBar(mKeys, mTotals, year) {
@@ -467,14 +507,17 @@ function renderTopMerchants(yearTxns) {
     </div>`).join('') || '<div style="color:var(--muted);padding:20px;text-align:center">No data</div>';
 }
 
-function renderForecast(mKeys, mTotals, avg, year) {
+function renderForecast(mKeys, mTotals, ys, year) {
   const ctx = document.getElementById('forecastChart').getContext('2d');
   if (forecastChart) forecastChart.destroy();
   const actualLabels = mKeys.map(mk => new Date(mk + '-01').toLocaleString('en-IN', { month: 'short' }));
-  const actual = mTotals;
-  const forecast = mTotals.map((v, i) => v > 0 ? null : Math.round(avg));
-  const upper = mTotals.map((v, i) => v > 0 ? null : Math.round(avg * 1.15));
-  const lower = mTotals.map((v, i) => v > 0 ? null : Math.round(avg * 0.85));
+  // Actual line stops at the current month; forecast starts there (projected month-end) and runs on
+  // at the average of the last 3 finished months.
+  const curIdx = ys.forecast.findIndex(v => v != null);
+  const actual = mTotals.map((v, i) => (curIdx === -1 || i <= curIdx) ? v : null);
+  const forecast = ys.forecast;
+  const upper = forecast.map(v => v == null ? null : Math.round(v * 1.15));
+  const lower = forecast.map(v => v == null ? null : Math.round(v * 0.85));
   forecastChart = new Chart(ctx, {
     type: 'line',
     data: {
@@ -707,6 +750,20 @@ function renderSettings() {
       <span class="keyword-cat-label">${catPill(cat)}</span>
       <input class="keyword-input" id="kw-${cat.replace(/ /g, '_')}" value="${(keywords[cat] || []).join(', ')}" placeholder="comma separated keywords..." />
     </div>`).join('');
+
+  // Rules you've taught Artha
+  let rulesEl = document.getElementById('rules-list');
+  if (!rulesEl) {
+    rulesEl = document.createElement('div');
+    rulesEl.id = 'rules-list';
+    rulesEl.style.marginTop = '16px';
+    editor.parentNode.insertBefore(rulesEl, editor.nextSibling);
+  }
+  const ruleEntries = Object.entries(catRules).sort((a, b) => a[0].localeCompare(b[0]));
+  rulesEl.innerHTML = `<div style="font-size:13px;font-weight:600;margin-bottom:8px">Rules you've taught Artha (${ruleEntries.length})</div>` +
+    (ruleEntries.length
+      ? ruleEntries.map(([k, c]) => `<div class="keyword-row" style="align-items:center"><span style="flex:1;font-size:13px">"${escapeHtml(k)}" →</span>${catPill(c)}<button class="btn-ghost btn-sm" onclick="forgetRule('${escapeHtml(k).replace(/'/g, '')}')">Forget</button></div>`).join('')
+      : `<div style="color:var(--muted);font-size:12px">Change any transaction's category and Artha will remember it here.</div>`);
 
   // Gmail status
   const gCfg = DB.get('gmail_config', {});
@@ -947,6 +1004,7 @@ async function importFromSheets() {
           const colC = row.c[2]; // Name
           const colD = row.c[3]; // Amount
           const colE = row.c[4]; // Mode
+          const colF = row.c[5]; // Key (your own category label)
 
           const name = cellVal(colC).trim();
           if (!name) return;
@@ -979,10 +1037,12 @@ async function importFromSheets() {
           // Skip CC-mode rows — they belong in the CC tab, not expense tabs
           if (mode.toLowerCase().includes('credit card')) return;
 
+          const sheetCat = cellVal(colF).trim();
           transactions.unshift({
             id: uid(), date: isoDate, name, amount,
             mode: mode,
-            category: categorise(name),
+            sheetCat,
+            category: 'Others', // set below, once Artha has learned from all your labels
             source: `sheets_${year}`
           });
           imported++;
@@ -994,6 +1054,15 @@ async function importFromSheets() {
         errors.push(`${year}: ${err.message}`);
       }
     }
+
+    // ── Learn from your own labels, then categorise everything ──
+    const sheetRows = transactions.filter(t => String(t.source || '').startsWith('sheets_'));
+    learnedCats = E.learnFromLabels(sheetRows.map(t => ({ name: t.name, category: t.sheetCat })));
+    transactions.forEach(t => {
+      if (t.source === 'manual' && t.catSource !== 'you') return; // keep what you picked when adding
+      const r = categoriseFull(t.name, t.sheetCat);
+      t.category = r.category; t.catSource = r.source;
+    });
 
     // ── Import Credit Card tab ──
     showStatus('Importing Credit Card data...');
@@ -1128,7 +1197,7 @@ async function importFromSheets() {
 
     save();
     const errNote = errors.length ? `<br><small style="opacity:0.7">⚠️ Skipped tabs: ${errors.join('; ')}</small>` : '';
-    statusEl.innerHTML = `<div style="padding:12px;background:var(--success-bg);border:1px solid var(--success);border-radius:8px;color:var(--success);font-size:13px">✅ Imported ${totalImported} entries (${totalDupes} duplicates skipped) from Google Sheets!${errNote}</div>`;
+    statusEl.innerHTML = `<div style="padding:12px;background:var(--success-bg);border:1px solid var(--success);border-radius:8px;color:var(--success);font-size:13px">✅ Imported ${totalImported} entries from Google Sheets!${errNote}</div>`;
     showToast(`Imported ${totalImported} entries from Google Sheets!`, 'success');
     DB.set('last_sync', new Date().toISOString());
     document.getElementById('sync-status').textContent = 'Last sync: ' + new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -1257,7 +1326,9 @@ function init() {
   ccTransactions = DB.get('cc_transactions', []);
   petrolEntries = DB.get('petrol', []);
   owedEntries = DB.get('owed', []);
-  keywords = DB.get('keywords', getDefaultKeywords());
+  keywords = migrateKeywords(DB.get('keywords', null));
+  catRules = DB.get('rules', {});
+  learnedCats = DB.get('learned', {});
 
   // Set today's date on date inputs
   document.querySelectorAll('input[type="date"]').forEach(el => { if (!el.value) el.value = todayISO(); });
