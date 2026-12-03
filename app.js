@@ -15,6 +15,15 @@ let petrolEntries = DB.get('petrol', []);
 let owedEntries = DB.get('owed', []);
 let gmailConfig = DB.get('gmail_config', { connected: false });
 let emailConfig = DB.get('email_config', {});
+// engine.js must load first. If an old cached page loaded without it, refresh once instead of breaking.
+if (!window.ArthaEngine) {
+  if (!sessionStorage.getItem('artha_engine_reload')) {
+    sessionStorage.setItem('artha_engine_reload', '1');
+    if (window.arthaHardReload) arthaHardReload(); else location.reload();
+  }
+  throw new Error('Artha needs a refresh (engine.js missing). Tap Reload.');
+}
+sessionStorage.removeItem('artha_engine_reload');
 const E = window.ArthaEngine;
 let keywords = migrateKeywords(DB.get('keywords', null));
 let catRules = DB.get('rules', {});      // your corrections: { normalised name: category }
@@ -22,20 +31,20 @@ let learnedCats = DB.get('learned', {}); // learned from your labelled Sheet row
 let sortCol = 'date', sortDir = -1;
 
 // ── Categories & Config ────────────────────────────────────
-const CATEGORIES = ['Food', 'Travel', 'Investment', 'Rent', 'Tech', 'Experience', 'Lifestyle', 'Credit Card Spends', 'Others'];
+const CATEGORIES = ['Food', 'Travel', 'Investment', 'Rent', 'Tech', 'Experience', 'Lifestyle', 'Credit Card Spends', 'Family', 'Others'];
 const CAT_COLORS = {
   'Food': '#3b82f6', 'Travel': '#a855f7', 'Investment': '#10b981', 'Rent': '#f43f5e',
   'Tech': '#22c55e', 'Experience': '#f59e0b', 'Lifestyle': '#ec4899',
-  'Credit Card Spends': '#06b6d4', 'Others': '#6b7280'
+  'Credit Card Spends': '#06b6d4', 'Family': '#14b8a6', 'Others': '#6b7280'
 };
 const CAT_EMOJI = {
   'Food': '🍔', 'Travel': '🚗', 'Investment': '📈', 'Rent': '🏠',
-  'Tech': '💻', 'Experience': '🎭', 'Lifestyle': '✨', 'Credit Card Spends': '💳', 'Others': '📦'
+  'Tech': '💻', 'Experience': '🎭', 'Lifestyle': '✨', 'Credit Card Spends': '💳', 'Family': '👪', 'Others': '📦'
 };
 
 // Keywords now match whole words. Older saved lists are merged into the new defaults once,
 // dropping words that caused wrong matches with the old "contains" logic.
-const KEYWORDS_VERSION = 2;
+const KEYWORDS_VERSION = 3;
 const RETIRED_KEYWORDS = ['hotel', 'gas', 'flat', 'phone', 'mobile', 'apple', 'prime', 'park', 'nathd', 'youtube', 'razorpay'];
 function migrateKeywords(saved) {
   const defaults = E.getDefaultKeywords();
@@ -173,6 +182,7 @@ function updateDashboard() {
 
   // Forecast: spent so far + monthly bills still due + everyday pace × days left
   const proj = E.projectMonth(transactions, mk, new Date());
+  const dues = unpaidCardDues();
   const forecast = proj.projected;
 
   document.getElementById('stat-total').textContent = fmtAmt(total);
@@ -189,6 +199,7 @@ function updateDashboard() {
       if (proj.fixedPending) bits.push(`${fmtAmt(proj.fixedPending)} bills still due`);
       bits.push(`${fmtAmt(proj.dailyPace)}/day everyday spend`);
       if (proj.surprises) bits.push(`${fmtAmt(proj.surprises)} usual extras`);
+      if (dues) bits.push(`${fmtAmt(dues)} unpaid on cards`);
       fNote.textContent = bits.join(' · ');
       fNote.title = proj.pending.length ? 'Still due: ' + proj.pending.map(p => `${p.name} ~${fmtAmt(p.expected)}`).join(', ') : '';
     }
@@ -211,6 +222,13 @@ function updateDashboard() {
   renderTrend();
   renderRecentTxns(monthTxns.slice().sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 8));
   renderCCDues();
+}
+
+// Card charges still marked "Not Paid" on the 💳 tab (shown beside the forecast, not added to it:
+// backtesting showed the history-based forecast already covers the card bill more accurately).
+function unpaidCardDues() {
+  const isPaid = s => /paid/i.test(s || '') && !/not/i.test(s || '');
+  return ccTransactions.filter(t => t.source === 'sheets_cc' && !isPaid(t.status)).reduce((s, t) => s + t.amount, 0);
 }
 
 function renderDonut(byCat) {
@@ -1091,51 +1109,37 @@ async function importFromSheets() {
       }
       console.log(`CC offset: ${ccOffset}`);
 
-      // If first row has header 'Date', skip from row 1; otherwise start from 0
-      const startIdx = (firstRow?.c && cellVal(firstRow.c[ccOffset]).trim().toLowerCase() === 'date') ? 1 : 0;
-
-      for (let rowIdx = startIdx; rowIdx < table.rows.length; rowIdx++) {
+      // Columns (from the Date column): Date, Expense, Amount, Card, Paid By/To, Status, Due Date,
+      // Due In Days, Month (YYYYMM), Payment Date, Categorise Bucket.
+      // The year comes from the Month column, so "16/07" in 202407 becomes 2024-07-16.
+      const o = ccOffset;
+      for (let rowIdx = 0; rowIdx < table.rows.length; rowIdx++) {
         const row = table.rows[rowIdx];
-        if (!row.c || row.c.length < 3) continue;
+        if (!row.c || row.c.length < o + 3) continue;
+        const cv = i => cellVal(row.c[i]).trim();
+        const raw = i => row.c[i] ? (row.c[i].v != null ? row.c[i].v : row.c[i].f) : '';
 
-        const vals = (row.c || []).map(c => cellVal(c).trim());
+        const expense = cv(o + 1);
+        const ym = cv(o + 8).replace(/\.0$/, '');
+        if (!expense || !/^\d{6}$/.test(ym)) continue; // header, title and summary rows have no YYYYMM
 
-        // Skip title/header rows
-        const joinedLower = vals.join(' ').toLowerCase();
-        if (joinedLower.includes('credit card') || joinedLower.includes('expense') && joinedLower.includes('date') && joinedLower.includes('amount')) continue;
-        if (vals.every(v => !v)) continue;
-
-        // Read data using offset
-        const o = ccOffset;
-        const rawDate = row.c[o] ? String(row.c[o].v || row.c[o].f || '') : '';
-        const expense = vals[o + 1] || '';
-        const rawAmt = row.c[o + 2] ? (row.c[o + 2].v != null ? row.c[o + 2].v : row.c[o + 2].f) : '';
-        const card = vals[o + 3] || '';
-        const paidBy = vals[o + 4] || '';
-        const status = vals[o + 5] || 'Not Paid';
-        const rawDueDate = row.c[o + 6] ? String(row.c[o + 6].v || row.c[o + 6].f || '') : '';
-
+        const rawAmt = raw(o + 2);
         const amount = typeof rawAmt === 'number' ? rawAmt : parseFloat(String(rawAmt).replace(/[,₹\s]/g, ''));
-        if (!expense || !amount || isNaN(amount)) continue;
+        if (!amount || isNaN(amount)) continue;
 
-        const isoDate = parseGoogleDate(rawDate);
-        const isoDueDate = parseGoogleDate(rawDueDate);
-
-        // Better Deduplication Logic
-        // We only check if the transaction exists in the CURRENT batch of CC transactions.
-        // Because we cleared ccTransactions before import of sheets data (line 913),
-        // we won't have cross-sync duplicates. But we prevent duplicates native to the sheet itself.
-        const existing = ccTransactions.find(t =>
-          t.expense === expense &&
-          t.amount === amount &&
-          t.date === isoDate
-        );
-        if (existing) continue;
+        const y = ym.slice(0, 4), m = ym.slice(4, 6);
+        let isoDate = parseGoogleDate(String(raw(o) || ''));
+        const dm = /^(\d{1,2})\/(\d{1,2})/.exec(cv(o));
+        if (dm) isoDate = `${y}-${dm[2].padStart(2, '0')}-${dm[1].padStart(2, '0')}`;
+        if (!isoDate) isoDate = `${y}-${m}-01`;
 
         ccTransactions.unshift({
-          id: uid(), date: isoDate, expense, amount, card,
-          paidBy, status: status || 'Not Paid',
-          dueDate: isoDueDate, source: 'sheets_cc'
+          id: uid(), date: isoDate, ym, expense, amount,
+          card: cv(o + 3), paidBy: cv(o + 4), status: cv(o + 5) || 'Not Paid',
+          dueDate: parseGoogleDate(String(raw(o + 6) || '')),
+          paymentDate: parseGoogleDate(String(raw(o + 9) || '')),
+          category: cv(o + 10),
+          source: 'sheets_cc'
         });
         ccImported++;
       }

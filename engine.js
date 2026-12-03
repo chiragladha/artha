@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
 
-  const CATEGORIES = ['Food', 'Travel', 'Investment', 'Rent', 'Tech', 'Experience', 'Lifestyle', 'Credit Card Spends', 'Others'];
+  const CATEGORIES = ['Food', 'Travel', 'Investment', 'Rent', 'Tech', 'Experience', 'Lifestyle', 'Credit Card Spends', 'Family', 'Others'];
 
   // ── Name normalisation ───────────────────────────────────
   // "ZOMATO LTD*12345" → "zomato ltd"   ·   "Pg to Delhi Airport" → "pg to delhi airport"
@@ -44,6 +44,8 @@
       'Lifestyle': ['myntra', 'ajio', 'nykaa', 'amazon', 'flipkart', 'meesho', 'shopping', 'clothes', 'gym', 'salon', 'laundry',
         'haircut', 'spa', 'grooming', 'fashion', 'beauty', 'charity', 'donation'],
       'Credit Card Spends': ['credit card bill', 'cc bill', 'card payment', 'hdfc bill', 'icici bill', 'axis bill', 'sbi card'],
+      // Money sent to or spent on family. Food words win ties ("Mummy Blinkit" stays Food).
+      'Family': ['mummy', 'mumma', 'mom', 'maa', 'papa', 'dad', 'appu', 'family'],
       'Others': []
     };
   }

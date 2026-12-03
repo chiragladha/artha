@@ -26,7 +26,7 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 
 <body>
@@ -966,8 +966,26 @@
         </div>
     </div>
 
-    <script src="engine.js"></script>
-    <script src="app.js"></script>
+    <!-- If anything fails to load or crashes, say so on screen instead of showing ₹0 -->
+    <script>
+        window.ARTHA_VERSION = '5';
+        function arthaShowError(msg) {
+            if (document.getElementById('artha-error')) return;
+            const bar = document.createElement('div');
+            bar.id = 'artha-error';
+            bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#7f1d1d;color:#fff;padding:10px 16px;font:13px Inter,sans-serif;display:flex;gap:12px;align-items:center';
+            bar.innerHTML = '<span style="flex:1">Artha hit a problem: ' + String(msg).replace(/</g, '&lt;') + '</span><button style="background:#fff;color:#7f1d1d;border:0;border-radius:6px;padding:6px 12px;cursor:pointer" onclick="arthaHardReload()">Reload</button>';
+            document.body.appendChild(bar);
+        }
+        function arthaHardReload() {
+            const done = () => location.replace(location.pathname + '?r=' + Date.now());
+            if ('caches' in window) caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))).then(done, done); else done();
+        }
+        window.addEventListener('error', e => arthaShowError(e.message || ('Could not load ' + (e.target && (e.target.src || e.target.href)))), true);
+        window.addEventListener('unhandledrejection', e => arthaShowError(e.reason && e.reason.message || e.reason));
+    </script>
+    <script src="engine.js?v=5"></script>
+    <script src="app.js?v=5"></script>
 
     <!-- Service Worker Registration -->
     <script>

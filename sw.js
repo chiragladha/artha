@@ -3,7 +3,7 @@
    v2 — Network-first for app files, cache-first for CDN assets
    ============================================================ */
 
-const CACHE_NAME = 'artha-v3';
+const CACHE_NAME = 'artha-v5';
 const APP_FILES = [
     './',
     './index.html',
@@ -51,8 +51,10 @@ self.addEventListener('fetch', event => {
     // Network-first for app's own files (HTML, JS, CSS)
     // This ensures updates propagate immediately instead of serving stale cache
     if (url.origin === self.location.origin) {
+        // cache: 'no-cache' makes the browser check with GitHub every time, so the page
+        // and its scripts can never be mixed versions (that caused a blank ₹0 dashboard)
         event.respondWith(
-            fetch(event.request)
+            fetch(event.request, { cache: 'no-cache' })
                 .then(response => {
                     // Update cache with fresh response
                     if (response.ok && event.request.method === 'GET') {
