@@ -25,7 +25,7 @@ if (!window.ArthaEngine) {
 }
 sessionStorage.removeItem('artha_engine_reload');
 const E = window.ArthaEngine;
-let keywords = migrateKeywords(DB.get('keywords', null));
+let keywords = {}; // filled in init(), after the keyword settings below are defined
 let catRules = DB.get('rules', {});      // your corrections: { normalised name: category }
 let learnedCats = DB.get('learned', {}); // learned from your labelled Sheet rows
 let sortCol = 'date', sortDir = -1;

@@ -26,7 +26,7 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 
-    <link rel="stylesheet" href="styles.css?v=5" />
+    <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 
 <body>
@@ -968,7 +968,7 @@
 
     <!-- If anything fails to load or crashes, say so on screen instead of showing ₹0 -->
     <script>
-        window.ARTHA_VERSION = '5';
+        window.ARTHA_VERSION = '6';
         function arthaShowError(msg) {
             if (document.getElementById('artha-error')) return;
             const bar = document.createElement('div');
@@ -984,8 +984,8 @@
         window.addEventListener('error', e => arthaShowError(e.message || ('Could not load ' + (e.target && (e.target.src || e.target.href)))), true);
         window.addEventListener('unhandledrejection', e => arthaShowError(e.reason && e.reason.message || e.reason));
     </script>
-    <script src="engine.js?v=5"></script>
-    <script src="app.js?v=5"></script>
+    <script src="engine.js?v=6"></script>
+    <script src="app.js?v=6"></script>
 
     <!-- Service Worker Registration -->
     <script>
