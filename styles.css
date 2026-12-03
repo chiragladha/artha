@@ -3,48 +3,91 @@
    Premium Dark Expense Dashboard — styles.css
    =================================================================== */
 
+/* Fonts are bundled with the app (offline-safe, no third-party requests) */
+@font-face { font-family: 'Tiro Devanagari Hindi'; font-style: normal; font-weight: 400; font-display: swap;
+    src: url('fonts/tiro-devanagari-hindi-devanagari-400-normal.woff2') format('woff2');
+    unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20B9, U+20F0, U+25CC, U+A830-A839, U+A8E0-A8FF; }
+@font-face { font-family: 'Tiro Devanagari Hindi'; font-style: normal; font-weight: 400; font-display: swap;
+    src: url('fonts/tiro-devanagari-hindi-latin-ext-400-normal.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2113, U+A720-A7FF; }
+@font-face { font-family: 'Tiro Devanagari Hindi'; font-style: normal; font-weight: 400; font-display: swap;
+    src: url('fonts/tiro-devanagari-hindi-latin-400-normal.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Figtree'; font-style: normal; font-weight: 400; font-display: swap;
+    src: url('fonts/figtree-latin-400-normal.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Figtree'; font-style: normal; font-weight: 400; font-display: swap;
+    src: url('fonts/figtree-latin-ext-400-normal.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2113, U+A720-A7FF; }
+@font-face { font-family: 'Figtree'; font-style: normal; font-weight: 500; font-display: swap;
+    src: url('fonts/figtree-latin-500-normal.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Figtree'; font-style: normal; font-weight: 500; font-display: swap;
+    src: url('fonts/figtree-latin-ext-500-normal.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2113, U+A720-A7FF; }
+@font-face { font-family: 'Figtree'; font-style: normal; font-weight: 600; font-display: swap;
+    src: url('fonts/figtree-latin-600-normal.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Figtree'; font-style: normal; font-weight: 600; font-display: swap;
+    src: url('fonts/figtree-latin-ext-600-normal.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2113, U+A720-A7FF; }
+@font-face { font-family: 'Figtree'; font-style: normal; font-weight: 700; font-display: swap;
+    src: url('fonts/figtree-latin-700-normal.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Figtree'; font-style: normal; font-weight: 700; font-display: swap;
+    src: url('fonts/figtree-latin-ext-700-normal.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2113, U+A720-A7FF; }
+
 :root {
-    /* Core colors */
-    --bg: #080810;
-    --bg2: #0f0f1a;
-    --card: #13131e;
-    --card-hover: #181827;
-    --border: rgba(255, 255, 255, 0.07);
-    --border-strong: rgba(255, 255, 255, 0.12);
+    /* "Rupee note" palette: pastels taken from India's currency notes, on lavender-tinted paper */
+    --paper: #F5F4FA;          /* page */
+    --bg: var(--paper);
+    --bg2: #FBFAFE;            /* sidebar */
+    --card: #FFFFFF;
+    --card-hover: #F8F7FD;
+    --border: #E7E4F2;
+    --border-strong: #D6D2E8;
 
-    /* Text */
-    --text: #f0f0f8;
-    --muted: #888aaa;
-    --muted2: #555570;
+    /* Ink */
+    --text: #26233F;
+    --muted: #6F6B86;
+    --muted2: #9C98B2;
 
-    /* Brand */
-    --accent: #7c6af5;
-    --accent-glow: rgba(124, 106, 245, 0.25);
-    --accent-light: #a89ef9;
+    /* Brand: Rs 100 lavender */
+    --accent: #6B5FB5;
+    --accent-glow: #ECE9F8;    /* soft fill (kept name for existing rules) */
+    --accent-light: #5A4FA0;   /* text on soft fill */
+    --accent-soft: #ECE9F8;
 
     /* Status */
-    --success: #22d97e;
-    --success-bg: rgba(34, 217, 126, 0.1);
-    --warning: #f5a623;
-    --warning-bg: rgba(245, 166, 35, 0.1);
-    --danger: #ff4d6d;
-    --danger-bg: rgba(255, 77, 109, 0.1);
+    --success: #2F7D5B;
+    --success-bg: #E5F2EB;
+    --warning: #9A6B10;
+    --warning-bg: #FBF1DA;
+    --danger: #B4473F;
+    --danger-bg: #F8E6E3;
 
-    /* Category colors */
-    --cat-food: #3b82f6;
-    --cat-travel: #a855f7;
-    --cat-investment: #10b981;
-    --cat-rent: #f43f5e;
-    --cat-tech: #22c55e;
-    --cat-experience: #f59e0b;
-    --cat-lifestyle: #ec4899;
-    --cat-cc: #06b6d4;
-    --cat-others: #6b7280;
+    /* Category pastels (Rs 200 yellow, Rs 50 blue, Rs 20 sage, Rs 10 cocoa, Rs 500 stone, Rs 100 lavender) */
+    --cat-food: #F0CB5E;
+    --cat-travel: #86BFE6;
+    --cat-investment: #A9C97C;
+    --cat-rent: #C7A089;
+    --cat-tech: #B6B2A8;
+    --cat-experience: #B3A8E2;
+    --cat-lifestyle: #E8A3C0;
+    --cat-cc: #86CBBE;
+    --cat-family: #F2B48F;
+    --cat-others: #CFCCD9;
+
+    /* Type */
+    --serif: 'Tiro Devanagari Hindi', Georgia, serif;
+    --sans: 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
     /* Layout */
-    --sidebar-w: 240px;
-    --radius: 14px;
-    --radius-sm: 8px;
+    --sidebar-w: 248px;
+    --radius: 16px;
+    --radius-sm: 10px;
+    --shadow: 0 1px 2px rgba(38, 35, 63, 0.04), 0 6px 20px rgba(38, 35, 63, 0.05);
 }
 
 *,
@@ -61,7 +104,7 @@ html {
 }
 
 body {
-    font-family: 'Inter', sans-serif;
+    font-family: var(--sans);
     background: var(--bg);
     color: var(--text);
     display: flex;
@@ -96,7 +139,7 @@ body {
 .logo-icon {
     width: 40px;
     height: 40px;
-    background: linear-gradient(135deg, var(--accent), #b44df5);
+    background: var(--accent);
     border-radius: 10px;
     display: flex;
     align-items: center;
@@ -104,12 +147,12 @@ body {
     font-size: 20px;
     font-weight: 700;
     color: white;
-    box-shadow: 0 0 20px var(--accent-glow);
+    box-shadow: none;
     flex-shrink: 0;
 }
 
 .logo-name {
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: var(--serif); font-weight: 400;
     font-weight: 700;
     font-size: 18px;
     color: var(--text);
@@ -147,7 +190,7 @@ body {
 }
 
 .nav-item:hover {
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(38, 35, 63, 0.035);
     color: var(--text);
 }
 
@@ -211,7 +254,7 @@ body {
 .btn-sync:hover {
     background: var(--accent);
     color: white;
-    box-shadow: 0 0 20px var(--accent-glow);
+    box-shadow: none;
 }
 
 .sync-status {
@@ -264,7 +307,7 @@ body {
 }
 
 .page-title {
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: var(--serif); font-weight: 400;
     font-size: 26px;
     font-weight: 700;
     color: var(--text);
@@ -304,7 +347,7 @@ body {
 
 .btn-primary:hover {
     background: var(--accent-light);
-    box-shadow: 0 4px 20px var(--accent-glow);
+    box-shadow: none;
     transform: translateY(-1px);
 }
 
@@ -325,7 +368,7 @@ body {
 }
 
 .btn-secondary:hover {
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(38, 35, 63, 0.035);
     border-color: var(--accent);
 }
 
@@ -343,7 +386,7 @@ body {
 
 .btn-ghost:hover {
     color: var(--text);
-    background: rgba(255, 255, 255, 0.04);
+    background: rgba(38, 35, 63, 0.028);
 }
 
 .btn-sm {
@@ -382,14 +425,14 @@ body {
 .stat-label {
     font-size: 12px;
     color: var(--muted);
-    text-transform: uppercase;
+    text-transform: none;
     letter-spacing: 0.06em;
     font-weight: 500;
     margin-bottom: 8px;
 }
 
 .stat-value {
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: var(--serif); font-weight: 400;
     font-size: 26px;
     font-weight: 700;
     color: var(--text);
@@ -463,7 +506,7 @@ body {
     font-weight: 600;
     padding: 3px 10px;
     border-radius: 100px;
-    background: rgba(255, 255, 255, 0.07);
+    background: rgba(38, 35, 63, 0.049);
     color: var(--muted);
     border: 1px solid var(--border);
 }
@@ -507,7 +550,7 @@ body {
 }
 
 .donut-total {
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: var(--serif); font-weight: 400;
     font-size: 22px;
     font-weight: 700;
     color: var(--text);
@@ -559,7 +602,7 @@ body {
 }
 
 .recent-item:hover {
-    background: rgba(255, 255, 255, 0.04);
+    background: rgba(38, 35, 63, 0.028);
 }
 
 .recent-icon {
@@ -653,14 +696,14 @@ body {
     padding: 12px 18px;
     margin-bottom: 14px;
     background: var(--accent-glow);
-    border: 1px solid rgba(124, 106, 245, 0.2);
+    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     font-size: 13px;
     color: var(--accent-light);
 }
 
 .txn-summary-total {
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: var(--serif); font-weight: 400;
     font-weight: 700;
     font-size: 15px;
     color: var(--text);
@@ -740,7 +783,7 @@ body {
     font-size: 11.5px;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
+    text-transform: none;
     letter-spacing: 0.05em;
     cursor: pointer;
     user-select: none;
@@ -781,7 +824,7 @@ body {
 
 .txn-amount {
     font-weight: 600;
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: var(--serif); font-weight: 400;
 }
 
 .txn-date {
@@ -841,7 +884,7 @@ body {
     border-radius: 4px;
     font-size: 10.5px;
     font-weight: 500;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(38, 35, 63, 0.035);
     color: var(--muted);
 }
 
@@ -910,7 +953,7 @@ body {
 .mom-table th {
     font-size: 11px;
     color: var(--muted);
-    text-transform: uppercase;
+    text-transform: none;
     letter-spacing: 0.05em;
     padding: 6px 8px;
     text-align: left;
@@ -985,7 +1028,7 @@ body {
 .merchant-amt {
     font-size: 13.5px;
     font-weight: 600;
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: var(--serif); font-weight: 400;
 }
 
 /* ===========================
@@ -1049,7 +1092,7 @@ body {
     width: 40px;
     height: 40px;
     border-radius: 50%;
-    background: linear-gradient(135deg, var(--accent), #b44df5);
+    background: var(--accent);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1070,7 +1113,7 @@ body {
 }
 
 .owed-amount-big {
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: var(--serif); font-weight: 400;
     font-size: 28px;
     font-weight: 700;
     color: var(--warning);
@@ -1130,7 +1173,7 @@ body {
 }
 
 .settings-icon-wrapper.email {
-    background: rgba(124, 106, 245, 0.15);
+    background: var(--accent-soft);
     color: var(--accent);
     border: 1px solid var(--accent-glow);
 }
@@ -1176,7 +1219,7 @@ body {
 
 .status-dot.connected {
     background: var(--success);
-    box-shadow: 0 0 6px var(--success);
+    box-shadow: none;
 }
 
 .status-dot.disconnected {
@@ -1263,7 +1306,7 @@ body {
     font-size: 12px;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
+    text-transform: none;
     letter-spacing: 0.05em;
 }
 
@@ -1289,7 +1332,7 @@ body {
 }
 
 .form-input option {
-    background: #1a1a2e;
+    background: var(--text); color: #fff;
 }
 
 /* ===========================
@@ -1299,8 +1342,8 @@ body {
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.7);
-    backdrop-filter: blur(6px);
+    background: rgba(38, 35, 63, 0.28);
+    
     z-index: 1000;
     align-items: center;
     justify-content: center;
@@ -1320,7 +1363,7 @@ body {
     max-width: 520px;
     max-height: 90vh;
     overflow-y: auto;
-    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 25px 60px rgba(38, 35, 63, 0.28);
     animation: slideUp 0.25s ease;
 }
 
@@ -1351,7 +1394,7 @@ body {
 .modal-close {
     width: 30px;
     height: 30px;
-    background: rgba(255, 255, 255, 0.07);
+    background: rgba(38, 35, 63, 0.049);
     border: none;
     border-radius: 50%;
     color: var(--muted);
@@ -1364,7 +1407,7 @@ body {
 }
 
 .modal-close:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(38, 35, 63, 0.060);
     color: var(--text);
 }
 
@@ -1426,7 +1469,7 @@ body {
     color: var(--text);
     font-size: 13.5px;
     font-weight: 500;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 10px 40px rgba(38, 35, 63, 0.28);
     transform: translateY(80px);
     opacity: 0;
     transition: all 0.3s ease;
@@ -1453,8 +1496,8 @@ body {
 .sync-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(8px);
+    background: rgba(38, 35, 63, 0.28);
+    
     z-index: 3000;
     display: flex;
     align-items: center;
@@ -1483,7 +1526,7 @@ body {
 .sync-spinner {
     width: 40px;
     height: 40px;
-    border: 3px solid rgba(124, 106, 245, 0.2);
+    border: 3px solid var(--accent-soft);
     border-top-color: var(--accent);
     border-radius: 50%;
     margin: 0 auto;
@@ -1526,7 +1569,7 @@ body {
    =========================== */
 code {
     font-family: monospace;
-    background: rgba(255, 255, 255, 0.07);
+    background: rgba(38, 35, 63, 0.049);
     padding: 2px 6px;
     border-radius: 4px;
     font-size: 12px;
@@ -1591,7 +1634,7 @@ code {
         display: none;
         position: fixed;
         inset: 0;
-        background: rgba(0, 0, 0, 0.5);
+        background: rgba(38, 35, 63, 0.28);
         z-index: 1000;
     }
 
@@ -1625,7 +1668,7 @@ code {
         font-size: 18px;
         font-weight: 700;
         line-height: 1.1;
-        background: linear-gradient(135deg, var(--accent-light), #b44df5);
+        background: var(--accent);
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
     }
@@ -1882,3 +1925,125 @@ code {
 }
 /* Wide tables scroll inside their card, never the whole page */
 #mom-table-container { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+/* ===================================================================
+   RUPEE NOTE THEME — component layer
+   Calm paper, ink text, pastel note colours used only where they carry
+   meaning (categories, the active page, the logo). Serif for names and
+   money, sans for everything you operate.
+   =================================================================== */
+body { background: var(--paper); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+::selection { background: var(--accent-soft); }
+
+/* Logo: lavender note tile with अ and a thin security thread */
+.sidebar-logo { gap: 12px; padding-bottom: 22px; }
+.logo-icon, .logo-mark {
+    width: 42px; height: 42px; border-radius: 11px;
+    background: #CEC7EE; color: var(--text);
+    font-family: var(--serif); font-size: 26px; font-weight: 400; line-height: 1;
+    display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden;
+    padding-top: 3px; padding-right: 4px; box-shadow: none;
+}
+.logo-icon::after, .logo-mark::after {
+    content: ''; position: absolute; top: 0; bottom: 0; right: 5px; width: 1.5px; background: rgba(107, 95, 181, 0.45);
+}
+.logo-name { font-family: var(--serif); font-size: 24px; font-weight: 400; letter-spacing: 0.01em; line-height: 1; }
+.logo-tagline { font-size: 12px; color: var(--muted); margin-top: 5px; letter-spacing: 0; }
+
+/* Sidebar */
+.sidebar { background: var(--bg2); border-right: 1px solid var(--border); }
+.nav-item { color: var(--muted); border-radius: 10px; font-weight: 500; }
+.nav-item:hover { background: var(--card-hover); color: var(--text); }
+.nav-item.active { background: var(--accent-soft); color: var(--text); font-weight: 600; box-shadow: none; }
+.nav-item.active .nav-icon { color: var(--accent); }
+.btn-sync { background: var(--card); color: var(--text); border: 1px solid var(--border-strong); box-shadow: none; }
+.btn-sync:hover { background: var(--accent-soft); border-color: var(--accent); }
+
+/* Page headings */
+.page-title { font-family: var(--serif); font-weight: 400; font-size: 34px; letter-spacing: -0.005em; color: var(--text); }
+.page-subtitle { color: var(--muted); font-size: 14px; }
+
+/* Surfaces: one card style, quiet */
+.card, .stat-card, .table-card, .settings-card, .owed-card, .modal {
+    background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.stat-card:hover, .card:hover { transform: none; border-color: var(--border); }
+.card-header h3, .modal-header h2, .settings-content h3 { font-family: var(--serif); font-weight: 400; font-size: 19px; color: var(--text); }
+
+/* Money in serif: the one place the type does the talking */
+.stat-label { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.stat-value, .donut-total, .owed-amount-big {
+    font-family: var(--serif); font-weight: 400; color: var(--text);
+    font-variant-numeric: lining-nums; letter-spacing: -0.01em;
+}
+.stat-value { font-size: 32px; line-height: 1.15; }
+.stat-change { font-size: 12.5px; color: var(--muted); }
+.stat-change.up { color: var(--danger); }
+.stat-change.down { color: var(--success); }
+.recent-amount, .txn-amount, .merchant-amt, .due-amount { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; }
+
+/* Buttons and inputs */
+.btn-primary { background: var(--text); color: #fff; border: none; box-shadow: none; }
+.btn-primary:hover { background: #38345A; transform: none; box-shadow: none; }
+.btn-secondary, .btn-ghost { background: var(--card); color: var(--text); border: 1px solid var(--border-strong); }
+.btn-secondary:hover, .btn-ghost:hover { background: var(--accent-soft); }
+.form-input, .filter-input, .filter-select, .month-picker, .keyword-input, .cat-select {
+    background: var(--card); color: var(--text); border: 1px solid var(--border-strong);
+}
+.form-input:focus, .filter-input:focus, .filter-select:focus, .month-picker:focus, .keyword-input:focus, .cat-select:focus {
+    outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Tables */
+.txn-table th, .mom-table th { color: var(--muted); font-weight: 600; font-size: 12.5px; letter-spacing: 0; background: transparent; }
+.txn-table td { border-color: var(--border); }
+.txn-table tbody tr:hover { background: var(--card-hover); }
+
+/* Pills: pastel fill, ink text (colour carries the category, ink carries the words) */
+.cat-pill { color: var(--text) !important; border: none !important; font-weight: 500; }
+.mode-pill, .source-pill, .badge { background: var(--paper); color: var(--muted); border: 1px solid var(--border); }
+.mode-upi { color: #2E6E99; background: #E6F1FA; border-color: #D3E6F4; }
+.mode-cc { color: #2C7266; background: #E4F4F1; border-color: #CFEAE4; }
+.mode-cash { color: #5E7A33; background: #EEF5E4; border-color: #DDEBCB; }
+
+/* Lists */
+.recent-icon { border-radius: 10px; }
+.merchant-bar-bg { background: var(--paper); }
+.merchant-bar { background: #CEC7EE; }
+.merchant-rank { color: var(--muted2); font-family: var(--serif); }
+.due-item { background: var(--card); border: 1px solid var(--border); }
+
+/* Overlays */
+.modal-overlay, .sync-overlay { background: rgba(38, 35, 63, 0.28); }
+.toast { background: var(--text); color: #fff; border: none; box-shadow: var(--shadow); }
+
+/* Phones */
+.mobile-nav { background: rgba(251, 250, 254, 0.96); border-top: 1px solid var(--border); }
+.mobile-nav-item { color: var(--muted); }
+.mobile-nav-item.active { color: var(--accent); }
+@media (max-width: 768px) {
+    .page-title { font-size: 28px; }
+    .stat-value { font-size: 26px; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.mobile-header { background: rgba(251, 250, 254, 0.96); border-bottom: 1px solid var(--border); }
+.mobile-header-left { display: flex; align-items: center; gap: 10px; }
+.logo-mark-sm { width: 30px; height: 30px; border-radius: 8px; font-size: 19px; padding-top: 4px; }
+.logo-mark-sm::after { right: 4px; width: 1px; }
+.mobile-title { font-family: var(--serif); font-weight: 400; font-size: 21px; color: var(--text); }
+.hamburger span { background: var(--text); }
+.recent-icon { font-family: var(--serif); font-size: 17px; color: var(--text); padding-top: 3px; }
+#stat-largest-cat { font-size: 24px; line-height: 1.25; }
+.due-item.overdue { background: var(--danger-bg); border: 1px solid transparent; }
+.due-item.soon { background: var(--warning-bg); border: 1px solid transparent; }
+.mobile-title { background: none; -webkit-text-fill-color: currentColor; color: var(--text); }
+@media (max-width: 768px) {
+    .page-header .header-actions .btn-primary { display: none; }  /* the header "+ Add" covers it */
+    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .stat-card { padding: 14px; }
+    .stat-value { font-size: 22px; }
+    #stat-largest-cat { font-size: 17px; }
+    .stat-change { font-size: 11.5px; }
+    .main { padding-left: 16px; padding-right: 16px; }
+}

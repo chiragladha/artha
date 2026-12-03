@@ -3,7 +3,7 @@
    v2 — Network-first for app files, cache-first for CDN assets
    ============================================================ */
 
-const CACHE_NAME = 'artha-v7';
+const CACHE_NAME = 'artha-v8';
 const APP_FILES = [
     './',
     './index.html',
@@ -12,6 +12,7 @@ const APP_FILES = [
     './app.js',
     './manifest.json',
     './icon-512.png',
+    './favicon.png',
 ];
 const CDN_ASSETS = [
     'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap',

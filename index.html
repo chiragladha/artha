@@ -4,39 +4,37 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Artha — Making meaning of your wealth</title>
+    <title>Artha — Every rupee, understood</title>
     <meta name="description"
         content="Artha is your personal expense intelligence dashboard. Track, categorize and forecast your spending automatically." />
 
     <!-- PWA -->
     <link rel="manifest" href="manifest.json" />
-    <meta name="theme-color" content="#7c6af5" />
+    <meta name="theme-color" content="#F5F4FA" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Artha" />
     <link rel="apple-touch-icon" href="icon-512.png" />
+    <link rel="icon" type="image/png" href="favicon.png" />
 
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap"
-        rel="stylesheet">
+    <!-- Fonts are bundled in /fonts (see styles.css) -->
+    <link rel="preload" href="fonts/figtree-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="fonts/tiro-devanagari-hindi-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 
-    <link rel="stylesheet" href="styles.css?v=7" />
+    <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 
 <body>
     <!-- Sidebar Navigation -->
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-logo">
-            <div class="logo-icon">₹</div>
+            <div class="logo-icon" aria-hidden="true">अ</div>
             <div class="logo-text">
                 <span class="logo-name">Artha</span>
-                <span class="logo-tagline">Making meaning of your wealth</span>
+                <span class="logo-tagline">Every rupee, understood.</span>
             </div>
         </div>
 
@@ -105,7 +103,7 @@
                 Sync Now
             </button>
             <div class="sync-status" id="sync-status">Last sync: Never</div>
-            <div class="watermark">Made with ❤️ by Chirag Ladha</div>
+            <div class="watermark">Made by Chirag Ladha</div>
         </div>
     </aside>
 
@@ -115,12 +113,10 @@
             <button class="hamburger" id="hamburger" onclick="toggleMobileSidebar()">
                 <span></span><span></span><span></span>
             </button>
-            <div style="display: flex; flex-direction: column; justify-content: center;">
-                <span class="mobile-title">Artha</span>
-                <span class="watermark-mobile">Made with ❤️ by Chirag Ladha</span>
-            </div>
+            <div class="logo-mark logo-mark-sm" aria-hidden="true">अ</div>
+            <span class="mobile-title">Artha</span>
         </div>
-        <button class="btn-primary btn-sm" onclick="openAddExpenseModal()">+ Add</button>
+        <button class="btn-primary btn-sm" onclick="openAddModal()">+ Add</button>
     </header>
 
     <!-- Mobile Bottom Nav -->
@@ -136,8 +132,10 @@
         </a>
         <a class="mobile-nav-item" onclick="navigateTo('transactions')" data-page="transactions">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20">
-                <line x1="12" y1="1" x2="12" y2="23" />
-                <path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" />
+                <line x1="8" y1="6" x2="20" y2="6" />
+                <line x1="8" y1="12" x2="20" y2="12" />
+                <line x1="8" y1="18" x2="20" y2="18" />
+                <circle cx="4" cy="6" r="1" /><circle cx="4" cy="12" r="1" /><circle cx="4" cy="18" r="1" />
             </svg>
             <span>Txns</span>
         </a>
@@ -968,7 +966,7 @@
 
     <!-- If anything fails to load or crashes, say so on screen instead of showing ₹0 -->
     <script>
-        window.ARTHA_VERSION = '7';
+        window.ARTHA_VERSION = '8';
         function arthaShowError(msg) {
             if (document.getElementById('artha-error')) return;
             const bar = document.createElement('div');
@@ -984,8 +982,8 @@
         window.addEventListener('error', e => arthaShowError(e.message || ('Could not load ' + (e.target && (e.target.src || e.target.href)))), true);
         window.addEventListener('unhandledrejection', e => arthaShowError(e.reason && e.reason.message || e.reason));
     </script>
-    <script src="engine.js?v=7"></script>
-    <script src="app.js?v=7"></script>
+    <script src="engine.js?v=8"></script>
+    <script src="app.js?v=8"></script>
 
     <!-- Service Worker Registration -->
     <script>

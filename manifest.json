@@ -1,12 +1,12 @@
 {
-  "name": "Artha — Making meaning of your wealth",
+  "name": "Artha — Every rupee, understood",
   "short_name": "Artha",
   "description": "Personal expense dashboard with auto-categorization, analytics, and Google Sheets sync",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0a0a14",
-  "theme_color": "#7c6af5",
+  "background_color": "#F5F4FA",
+  "theme_color": "#F5F4FA",
   "orientation": "any",
   "icons": [
     {

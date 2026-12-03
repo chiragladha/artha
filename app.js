@@ -33,9 +33,10 @@ let sortCol = 'date', sortDir = -1;
 // ── Categories & Config ────────────────────────────────────
 const CATEGORIES = ['Food', 'Travel', 'Investment', 'Rent', 'Tech', 'Experience', 'Lifestyle', 'Credit Card Spends', 'Family', 'Others'];
 const CAT_COLORS = {
-  'Food': '#3b82f6', 'Travel': '#a855f7', 'Investment': '#10b981', 'Rent': '#f43f5e',
-  'Tech': '#22c55e', 'Experience': '#f59e0b', 'Lifestyle': '#ec4899',
-  'Credit Card Spends': '#06b6d4', 'Family': '#14b8a6', 'Others': '#6b7280'
+  // Pastels from India's rupee notes (match --cat-* in styles.css)
+  'Food': '#F0CB5E', 'Travel': '#86BFE6', 'Investment': '#A9C97C', 'Rent': '#C7A089',
+  'Tech': '#B6B2A8', 'Experience': '#B3A8E2', 'Lifestyle': '#E8A3C0',
+  'Credit Card Spends': '#86CBBE', 'Family': '#F2B48F', 'Others': '#CFCCD9'
 };
 const CAT_EMOJI = {
   'Food': '🍔', 'Travel': '🚗', 'Investment': '📈', 'Rent': '🏠',
@@ -84,8 +85,8 @@ function showToast(msg, type = '') {
 }
 
 function catPill(cat) {
-  const c = CAT_COLORS[cat] || '#6b7280';
-  return `<span class="cat-pill" style="background:${c}22;color:${c};border:1px solid ${c}44">${CAT_EMOJI[cat] || ''} ${cat}</span>`;
+  const c = CAT_COLORS[cat] || '#CFCCD9';
+  return `<span class="cat-pill" style="background:${c}66">${cat}</span>`;
 }
 
 function modePill(mode) {
@@ -234,7 +235,7 @@ function unpaidCardDues() {
 function renderDonut(byCat) {
   const labels = Object.keys(byCat);
   const data = Object.values(byCat);
-  const colors = labels.map(l => CAT_COLORS[l] || '#6b7280');
+  const colors = labels.map(l => CAT_COLORS[l] || '#CFCCD9');
   const total = data.reduce((s, v) => s + v, 0);
   document.getElementById('donut-total-amt').textContent = fmtAmt(total);
 
@@ -242,7 +243,7 @@ function renderDonut(byCat) {
   if (donutChart) donutChart.destroy();
   donutChart = new Chart(ctx, {
     type: 'doughnut',
-    data: { labels, datasets: [{ data, backgroundColor: colors, borderColor: 'transparent', hoverOffset: 8 }] },
+    data: { labels, datasets: [{ data, backgroundColor: colors, borderColor: '#FFFFFF', borderWidth: 2, hoverOffset: 6 }] },
     options: { cutout: '72%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: i => `${i.label}: ${fmtAmt(i.raw)} (${Math.round(i.raw / total * 100)}%)` } } }, animation: { animateRotate: true, duration: 600 } }
   });
 
@@ -260,11 +261,11 @@ function renderTrend() {
     data: {
       labels: months.map(monthLabel), datasets: [{
         label: 'Spent', data: totals,
-        backgroundColor: 'rgba(124,106,245,0.25)', borderColor: '#7c6af5',
-        borderWidth: 2, borderRadius: 6, hoverBackgroundColor: 'rgba(124,106,245,0.4)'
+        backgroundColor: '#CEC7EE', borderColor: '#CEC7EE',
+        borderWidth: 0, borderRadius: 6, hoverBackgroundColor: '#B3A8E2'
       }]
     },
-    options: { plugins: { legend: { display: false } }, scales: { x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#888aaa', font: { size: 11 } } }, y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#888aaa', font: { size: 11 }, callback: v => fmtAmt(v) } } } }
+    options: { plugins: { legend: { display: false } }, scales: { x: { grid: { color: 'rgba(38,35,63,0.06)' }, ticks: { color: '#6F6B86', font: { size: 11 } } }, y: { grid: { color: 'rgba(38,35,63,0.06)' }, ticks: { color: '#6F6B86', font: { size: 11 }, callback: v => fmtAmt(v) } } } }
   });
 }
 
@@ -273,7 +274,7 @@ function renderRecentTxns(txns) {
   if (!txns.length) { el.innerHTML = '<div style="color:var(--muted);font-size:13px;padding:10px 0">No transactions this month</div>'; return; }
   el.innerHTML = txns.map(t => `
     <div class="recent-item">
-      <div class="recent-icon" style="background:${CAT_COLORS[t.category] || '#6b7280'}22">${CAT_EMOJI[t.category] || '📦'}</div>
+      <div class="recent-icon" style="background:${CAT_COLORS[t.category] || '#CFCCD9'}66">${(t.category || 'O')[0]}</div>
       <div class="recent-info"><div class="recent-name">${t.name}</div><div class="recent-meta">${fmtDate(t.date)} · ${t.mode}</div></div>
       <div class="recent-amount">${fmtAmt(t.amount)}</div>
     </div>`).join('');
@@ -336,7 +337,7 @@ function renderTransactions() {
       <td>${modePill(t.mode)}</td>
       <td>
         <select class="cat-select" onchange="updateCategory('${t.id}',this.value)">
-          ${CATEGORIES.map(c => `<option value="${c}" ${t.category === c ? 'selected' : ''}>${CAT_EMOJI[c]} ${c}</option>`).join('')}
+          ${CATEGORIES.map(c => `<option value="${c}" ${t.category === c ? 'selected' : ''}>${c}</option>`).join('')}
         </select>
       </td>
       <td><span class="source-pill">${t.source || 'manual'}</span></td>
@@ -451,14 +452,14 @@ function updateAnalytics() {
   document.getElementById('best-month').textContent = ys.lowest ? new Date(year, ys.lowest.idx).toLocaleString('en-IN', { month: 'short' }) : '—';
   document.getElementById('best-month-amt').textContent = ys.lowest ? `${fmtAmt(ys.lowest.amount)} · finished months only` : 'No finished month yet';
 
-  renderMonthlyBar(mKeys, mTotals, year);
+  renderMonthlyBar(mKeys, mTotals, year, ys);
   renderCategoryTrend(year);
   renderMoMTable(mKeys, mTotals);
   renderTopMerchants(yearTxns);
   renderForecast(mKeys, mTotals, ys, year);
 }
 
-function renderMonthlyBar(mKeys, mTotals, year) {
+function renderMonthlyBar(mKeys, mTotals, year, ys) {
   const ctx = document.getElementById('monthlyBarChart').getContext('2d');
   if (monthlyBarChart) monthlyBarChart.destroy();
   monthlyBarChart = new Chart(ctx, {
@@ -466,12 +467,11 @@ function renderMonthlyBar(mKeys, mTotals, year) {
     data: {
       labels: mKeys.map(mk => new Date(mk + '-01').toLocaleString('en-IN', { month: 'short' })), datasets: [{
         label: 'Monthly Spend', data: mTotals,
-        backgroundColor: mTotals.map((_, i) => `hsla(${250 + i * 8},70%,65%,0.4)`),
-        borderColor: mTotals.map((_, i) => `hsl(${250 + i * 8},70%,65%)`),
-        borderWidth: 2, borderRadius: 8
+        backgroundColor: mTotals.map((_, i) => ys.forecast && ys.forecast[i] != null ? '#E3DFF3' : '#CEC7EE'),
+        borderWidth: 0, borderRadius: 8
       }]
     },
-    options: { plugins: { legend: { display: false } }, scales: { x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#888aaa' } }, y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#888aaa', callback: v => fmtAmt(v) } } } }
+    options: { plugins: { legend: { display: false } }, scales: { x: { grid: { color: 'rgba(38,35,63,0.06)' }, ticks: { color: '#6F6B86' } }, y: { grid: { color: 'rgba(38,35,63,0.06)' }, ticks: { color: '#6F6B86', callback: v => fmtAmt(v) } } } }
   });
 }
 
@@ -488,7 +488,7 @@ function renderCategoryTrend(year) {
   categoryTrendChart = new Chart(ctx, {
     type: 'line',
     data: { labels: mKeys.map(mk => new Date(mk + '-01').toLocaleString('en-IN', { month: 'short' })), datasets },
-    options: { plugins: { legend: { position: 'bottom', labels: { color: '#888aaa', boxWidth: 12, font: { size: 11 } } } }, scales: { x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#888aaa' } }, y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#888aaa', callback: v => fmtAmt(v) } } } }
+    options: { plugins: { legend: { position: 'bottom', labels: { color: '#6F6B86', boxWidth: 12, font: { size: 11 } } } }, scales: { x: { grid: { color: 'rgba(38,35,63,0.06)' }, ticks: { color: '#6F6B86' } }, y: { grid: { color: 'rgba(38,35,63,0.06)' }, ticks: { color: '#6F6B86', callback: v => fmtAmt(v) } } } }
   });
 }
 
@@ -540,13 +540,13 @@ function renderForecast(mKeys, mTotals, ys, year) {
     type: 'line',
     data: {
       labels: actualLabels, datasets: [
-        { label: 'Actual', data: actual, borderColor: '#7c6af5', backgroundColor: 'rgba(124,106,245,0.15)', borderWidth: 2.5, tension: 0.4, fill: true, pointRadius: 4 },
-        { label: 'Forecast', data: forecast, borderColor: '#f59e0b', backgroundColor: 'transparent', borderWidth: 2, borderDash: [5, 4], tension: 0.4, pointRadius: 3 },
-        { label: 'Upper bound', data: upper, borderColor: 'rgba(245,158,11,0.2)', backgroundColor: 'rgba(245,158,11,0.06)', borderWidth: 1, tension: 0.4, fill: '+1', pointRadius: 0 },
-        { label: 'Lower bound', data: lower, borderColor: 'rgba(245,158,11,0.2)', backgroundColor: 'transparent', borderWidth: 1, tension: 0.4, fill: false, pointRadius: 0 },
+        { label: 'Actual', data: actual, borderColor: '#6B5FB5', backgroundColor: 'rgba(206,199,238,0.35)', borderWidth: 2, tension: 0.35, fill: true, pointRadius: 4 },
+        { label: 'Forecast', data: forecast, borderColor: '#C7A089', backgroundColor: 'transparent', borderWidth: 2, borderDash: [5, 4], tension: 0.4, pointRadius: 3 },
+        { label: 'Upper bound', data: upper, borderColor: 'rgba(199,160,137,0.35)', backgroundColor: 'rgba(199,160,137,0.12)', borderWidth: 1, tension: 0.4, fill: '+1', pointRadius: 0 },
+        { label: 'Lower bound', data: lower, borderColor: 'rgba(199,160,137,0.35)', backgroundColor: 'transparent', borderWidth: 1, tension: 0.4, fill: false, pointRadius: 0 },
       ]
     },
-    options: { plugins: { legend: { position: 'bottom', labels: { color: '#888aaa', boxWidth: 12, font: { size: 11 }, filter: i => i.datasetIndex < 2 } } }, scales: { x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#888aaa' } }, y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#888aaa', callback: v => fmtAmt(v) } } } }
+    options: { plugins: { legend: { position: 'bottom', labels: { color: '#6F6B86', boxWidth: 12, font: { size: 11 }, filter: i => i.datasetIndex < 2 } } }, scales: { x: { grid: { color: 'rgba(38,35,63,0.06)' }, ticks: { color: '#6F6B86' } }, y: { grid: { color: 'rgba(38,35,63,0.06)' }, ticks: { color: '#6F6B86', callback: v => fmtAmt(v) } } } }
   });
 }
 
@@ -650,14 +650,14 @@ function renderMileageChart(sorted) {
   const ctx = document.getElementById('mileageChart').getContext('2d');
   if (mileageChart) mileageChart.destroy();
   const data = sorted.filter(e => e.mileage);
-  mileageChart = new Chart(ctx, { type: 'line', data: { labels: data.map(e => fmtDate(e.date)), datasets: [{ label: 'Mileage (km/L)', data: data.map(e => e.mileage), borderColor: '#22d97e', backgroundColor: 'rgba(34,217,126,0.1)', borderWidth: 2.5, tension: 0.4, fill: true, pointRadius: 4 }] }, options: { plugins: { legend: { display: false } }, scales: { x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#888aaa', maxTicksLimit: 8 } }, y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#888aaa', callback: v => v + ' km/L' } } } } });
+  mileageChart = new Chart(ctx, { type: 'line', data: { labels: data.map(e => fmtDate(e.date)), datasets: [{ label: 'Mileage (km/L)', data: data.map(e => e.mileage), borderColor: '#22d97e', backgroundColor: 'rgba(34,217,126,0.1)', borderWidth: 2.5, tension: 0.4, fill: true, pointRadius: 4 }] }, options: { plugins: { legend: { display: false } }, scales: { x: { grid: { color: 'rgba(38,35,63,0.06)' }, ticks: { color: '#6F6B86', maxTicksLimit: 8 } }, y: { grid: { color: 'rgba(38,35,63,0.06)' }, ticks: { color: '#6F6B86', callback: v => v + ' km/L' } } } } });
 }
 
 function renderFuelRateChart(sorted) {
   const ctx = document.getElementById('fuelRateChart').getContext('2d');
   if (fuelRateChart) fuelRateChart.destroy();
   const data = sorted.filter(e => e.rate);
-  fuelRateChart = new Chart(ctx, { type: 'line', data: { labels: data.map(e => fmtDate(e.date)), datasets: [{ label: 'Rate (₹/L)', data: data.map(e => e.rate), borderColor: '#f59e0b', backgroundColor: 'rgba(245,158,11,0.1)', borderWidth: 2, tension: 0.4, fill: true, pointRadius: 3 }] }, options: { plugins: { legend: { display: false } }, scales: { x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#888aaa', maxTicksLimit: 8 } }, y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#888aaa', callback: v => '₹' + v } } } } });
+  fuelRateChart = new Chart(ctx, { type: 'line', data: { labels: data.map(e => fmtDate(e.date)), datasets: [{ label: 'Rate (₹/L)', data: data.map(e => e.rate), borderColor: '#f59e0b', backgroundColor: 'rgba(245,158,11,0.1)', borderWidth: 2, tension: 0.4, fill: true, pointRadius: 3 }] }, options: { plugins: { legend: { display: false } }, scales: { x: { grid: { color: 'rgba(38,35,63,0.06)' }, ticks: { color: '#6F6B86', maxTicksLimit: 8 } }, y: { grid: { color: 'rgba(38,35,63,0.06)' }, ticks: { color: '#6F6B86', callback: v => '₹' + v } } } } });
 }
 
 function openAddPetrolModal() {
@@ -984,7 +984,7 @@ async function tryFetchSheet(names) {
 async function importFromSheets() {
   const statusEl = document.getElementById('sheets-import-status');
   const showStatus = msg => {
-    statusEl.innerHTML = `<div style="padding:12px;background:var(--accent-glow);border:1px solid var(--accent);border-radius:8px;color:var(--accent-light);font-size:13px">⏳ ${msg}</div>`;
+    statusEl.innerHTML = `<div style="padding:12px;background:var(--accent-glow);border:1px solid var(--accent);border-radius:8px;color:var(--accent-light);font-size:13px">${msg}</div>`;
   };
   showStatus('Connecting to Google Sheets...');
 
@@ -1066,7 +1066,7 @@ async function importFromSheets() {
           imported++;
         });
         totalImported += imported;
-        console.log(`✅ ${year}: ${imported} imported`);
+        console.log(`${year}: ${imported} imported`);
       } catch (err) {
         console.warn(`⚠️ Could not import ${year}:`, err.message);
         errors.push(`${year}: ${err.message}`);
@@ -1148,7 +1148,7 @@ async function importFromSheets() {
         ccImported++;
       }
       totalImported += ccImported;
-      console.log(`✅ Credit Card: ${ccImported} imported`);
+      console.log(`Credit Card: ${ccImported} imported`);
     } catch (err) {
       console.warn('⚠️ Could not import Credit Card:', err.message);
       errors.push(`Credit Card: ${err.message}`);
@@ -1197,7 +1197,7 @@ async function importFromSheets() {
         pImported++;
       });
       totalImported += pImported;
-      console.log(`✅ Petrol: ${pImported} imported`);
+      console.log(`Petrol: ${pImported} imported`);
     } catch (err) {
       console.warn('⚠️ Could not import Petrol:', err.message);
       errors.push(`Petrol: ${err.message}`);
@@ -1205,7 +1205,7 @@ async function importFromSheets() {
 
     save();
     const errNote = errors.length ? `<br><small style="opacity:0.7">⚠️ Skipped tabs: ${errors.join('; ')}</small>` : '';
-    statusEl.innerHTML = `<div style="padding:12px;background:var(--success-bg);border:1px solid var(--success);border-radius:8px;color:var(--success);font-size:13px">✅ Imported ${totalImported} entries from Google Sheets!${errNote}</div>`;
+    statusEl.innerHTML = `<div style="padding:12px;background:var(--success-bg);border:1px solid var(--success);border-radius:8px;color:var(--success);font-size:13px">Imported ${totalImported} entries from Google Sheets!${errNote}</div>`;
     showToast(`Imported ${totalImported} entries from Google Sheets!`, 'success');
     DB.set('last_sync', new Date().toISOString());
     document.getElementById('sync-status').textContent = 'Last sync: ' + new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -1214,7 +1214,7 @@ async function importFromSheets() {
     updateFilterMonth();
   } catch (err) {
     restore();
-    statusEl.innerHTML = `<div style="padding:12px;background:var(--danger-bg);border:1px solid var(--danger);border-radius:8px;color:var(--danger);font-size:13px">❌ Sync failed, your previous data is kept. ${err.message}</div>`;
+    statusEl.innerHTML = `<div style="padding:12px;background:var(--danger-bg);border:1px solid var(--danger);border-radius:8px;color:var(--danger);font-size:13px">Sync failed, your previous data is kept. ${err.message}</div>`;
     showToast('Sync failed. Your previous data is kept.', 'error');
     return false;
   }
@@ -1273,9 +1273,9 @@ async function manualSync() {
     const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
     statusEl.textContent = `Last sync: ${now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}, ${timeStr}`;
     localStorage.setItem('artha_last_sync', statusEl.textContent);
-    showToast(gmailWebAppUrl ? '✅ Gmail + Sheets synced!' : '✅ Sheets synced!', 'success');
+    showToast(gmailWebAppUrl ? 'Gmail and Sheet synced' : 'Synced with your Sheet', 'success');
   } catch (err) {
-    showToast('❌ Sync failed: ' + err.message, 'error');
+    showToast('Sync failed: ' + err.message, 'error');
     statusEl.textContent = 'Sync failed';
   } finally {
     btn.disabled = false;
@@ -1356,14 +1356,14 @@ function init() {
   if (ls) document.getElementById('sync-status').textContent = 'Last sync: ' + new Date(ls).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   // Chart.js global defaults
-  Chart.defaults.color = '#888aaa';
-  Chart.defaults.font.family = 'Inter, sans-serif';
-  Chart.defaults.plugins.tooltip.backgroundColor = '#1a1a2e';
-  Chart.defaults.plugins.tooltip.borderColor = 'rgba(255,255,255,0.1)';
+  Chart.defaults.color = '#6F6B86';
+  Chart.defaults.font.family = 'Figtree, system-ui, sans-serif';
+  Chart.defaults.plugins.tooltip.backgroundColor = '#26233F';
+  Chart.defaults.plugins.tooltip.borderColor = '#26233F';
   Chart.defaults.plugins.tooltip.borderWidth = 1;
   Chart.defaults.plugins.tooltip.padding = 10;
-  Chart.defaults.plugins.tooltip.titleColor = '#f0f0f8';
-  Chart.defaults.plugins.tooltip.bodyColor = '#888aaa';
+  Chart.defaults.plugins.tooltip.titleColor = '#FFFFFF';
+  Chart.defaults.plugins.tooltip.bodyColor = '#E7E4F2';
 
   // Auto-sync from Google Sheets on load (with 30-min cooldown)
   const lastSync = DB.get('last_sync', '');
