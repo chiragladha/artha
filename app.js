@@ -422,14 +422,180 @@ function saveExpense(e) {
     mode: document.getElementById('add-mode').value,
     category: catSel || categorise(name),
     notes: document.getElementById('add-notes').value.trim(),
-    source: 'manual',
+    source: 'quick', sent: false, sheetCat: catSel || '',   // goes to your Sheet like a quick add
   };
   transactions.unshift(txn);
   save();
+  sendPendingQuickAdds();
   closeModal('modal-add');
   showToast('Expense added!', 'success');
   updateDashboard();
   if (document.getElementById('page-transactions').classList.contains('active')) renderTransactions();
+}
+
+// ── Quick Add (saved straight to your Sheet) ───────────────
+// Amount first, name suggested from your history, category guessed as you type.
+// The entry shows in Artha at once; it is sent to your Sheet in the background and
+// retried later if you are offline. Each entry has its own id, so a retry never adds it twice.
+const QA_MODES = ['UPI', 'Cash', 'Credit Card'];
+const qa = { cat: null, catPicked: false, mode: 'UPI', modePicked: false, date: null };
+
+function qaHistory() {
+  // Names you use most in the last 120 days, with the mode and category you usually give them
+  const since = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10);
+  const byName = {};
+  transactions.forEach(t => {
+    if (!t.name || !t.date || t.date < since || t.source === 'demo') return;
+    const k = t.name.trim().toLowerCase();
+    const h = byName[k] || (byName[k] = { name: t.name.trim(), n: 0, last: '', modes: {}, amounts: [] });
+    h.n++; if (t.date > h.last) h.last = t.date;
+    h.modes[t.mode] = (h.modes[t.mode] || 0) + 1;
+    h.amounts.push(t.amount);
+  });
+  return Object.values(byName).sort((a, b) => b.n - a.n || (b.last > a.last ? 1 : -1));
+}
+
+function openQuickAdd() {
+  qa.cat = null; qa.catPicked = false; qa.mode = 'UPI'; qa.modePicked = false; qa.date = todayISO();
+  qa.history = qaHistory();
+  const amt = document.getElementById('qa-amount'); amt.value = ''; amt.style.width = '';
+  document.getElementById('qa-name').value = '';
+  document.getElementById('qa-date').value = qa.date;
+  document.getElementById('modal-quick').classList.add('open');
+  qaRender();
+  setTimeout(() => document.getElementById('qa-amount').focus(), 50);
+}
+
+function qaAmountInput(el) {
+  // Digits and one decimal point; "1,250" pasted becomes 1250
+  let v = el.value.replace(/[^\d.]/g, '');
+  const i = v.indexOf('.');
+  if (i !== -1) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/\./g, '').slice(0, 2);
+  el.value = v;
+  el.style.width = Math.max(1, v.length) * 0.62 + 0.6 + 'em'; // grows with the number, so ₹ stays beside it
+  qaRender();
+}
+
+function qaPickName(i) {
+  const h = qa.suggestions[i];
+  if (!h) return;
+  document.getElementById('qa-name').value = h.name;
+  if (!qa.modePicked) {
+    const m = Object.entries(h.modes).sort((a, b) => b[1] - a[1])[0];
+    if (m && QA_MODES.includes(m[0])) qa.mode = m[0];
+  }
+  const amt = document.getElementById('qa-amount');
+  qaRender();
+  if (!amt.value) amt.focus();
+}
+
+function qaPickCat(cat) { qa.cat = cat; qa.catPicked = true; qaRender(); }
+function qaPickMode(m) { qa.mode = m; qa.modePicked = true; qaRender(); }
+function qaPickDate(d) { if (d) { qa.date = d; qaRender(); } }
+
+function qaRender() {
+  const name = document.getElementById('qa-name').value.trim();
+  const amount = parseFloat(document.getElementById('qa-amount').value);
+  const q = name.toLowerCase();
+
+  // Suggestions: your most used names, narrowed as you type
+  const list = (qa.history || []).filter(h => !q || (h.name.toLowerCase().includes(q) && h.name.toLowerCase() !== q));
+  qa.suggestions = list.slice(0, 6);
+  document.getElementById('qa-suggest').innerHTML = qa.suggestions
+    .map((h, i) => `<button type="button" class="qa-chip" onclick="qaPickName(${i})">${escapeHtml(h.name)}</button>`).join('');
+
+  // Category: your pick, else what Artha would choose for this name
+  if (!qa.catPicked) qa.cat = name ? categorise(name) : null;
+  document.getElementById('qa-cats').innerHTML = CATEGORIES.filter(c => c !== 'Credit Card Spends').map(c => {
+    const on = c === qa.cat;
+    const col = CAT_COLORS[c] || '#6b7280';
+    return `<button type="button" class="qa-chip${on ? ' on' : ''}" style="${on ? `background:${col}33;border-color:${col};color:#fff` : ''}" onclick="qaPickCat('${c}')">${CAT_EMOJI[c] || ''} ${c}</button>`;
+  }).join('');
+
+  document.getElementById('qa-modes').innerHTML = QA_MODES
+    .map(m => `<button type="button" class="qa-chip${m === qa.mode ? ' on' : ''}" onclick="qaPickMode('${m}')">${m === 'Credit Card' ? 'Card' : m}</button>`).join('');
+
+  const today = todayISO();
+  const yest = new Date(Date.now() - 864e5); const yISO = new Date(yest.getTime() - yest.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const other = qa.date !== today && qa.date !== yISO;
+  document.getElementById('qa-dates').innerHTML =
+    `<button type="button" class="qa-chip${qa.date === today ? ' on' : ''}" onclick="qaPickDate('${today}')">Today</button>` +
+    `<button type="button" class="qa-chip${qa.date === yISO ? ' on' : ''}" onclick="qaPickDate('${yISO}')">Yesterday</button>` +
+    `<button type="button" class="qa-chip${other ? ' on' : ''}" onclick="document.getElementById('qa-date').showPicker ? document.getElementById('qa-date').showPicker() : document.getElementById('qa-date').focus()">${other ? fmtDate(qa.date) : 'Pick…'}</button>`;
+
+  const ok = amount > 0 && name;
+  const btn = document.getElementById('qa-save');
+  btn.disabled = !ok;
+  btn.textContent = ok ? `Add ${fmtAmt(amount)} · ${name.length > 18 ? name.slice(0, 17) + '…' : name}` : (amount > 0 ? 'What was it for?' : 'Enter an amount');
+  document.getElementById('qa-foot').textContent = getApiConfig() ? 'Saves to your Google Sheet' : 'Saves on this device (connect your Sheet in Settings to sync)';
+}
+
+function saveQuickAdd(e) {
+  e.preventDefault();
+  const name = document.getElementById('qa-name').value.trim();
+  const amount = Math.round(parseFloat(document.getElementById('qa-amount').value) * 100) / 100;
+  if (!(amount > 0) || !name) return;
+  const category = qa.cat || categorise(name);
+  if (qa.catPicked) { const k = E.normName(name); if (k) catRules[k] = category; } // Artha remembers your pick
+  const txn = {
+    id: 'q' + uid(), date: qa.date || todayISO(), name, amount, mode: qa.mode, category,
+    catSource: qa.catPicked ? 'you' : undefined, source: 'quick', sent: false, sheetCat: qa.catPicked ? category : '',
+  };
+  transactions.unshift(txn);
+  save();
+  closeModal('modal-quick');
+  updateDashboard();
+  if (document.getElementById('page-transactions').classList.contains('active')) renderTransactions();
+  showToast(`${fmtAmt(amount)} · ${name} added`, 'success');
+  if (navigator.vibrate) navigator.vibrate(15);
+  sendPendingQuickAdds();
+}
+
+// Sends every quick add that has not reached your Sheet yet (one at a time, oldest first)
+let _qaSending = false;
+async function sendPendingQuickAdds() {
+  const cfg = getApiConfig();
+  if (!cfg || _qaSending || !navigator.onLine) return;
+  _qaSending = true;
+  try {
+    const pending = transactions.filter(t => t.source === 'quick' && !t.sent).reverse();
+    for (const t of pending) {
+      const params = { action: 'add', cid: t.id, date: t.date, name: t.name, amount: t.amount, mode: t.mode, cat: t.sheetCat || '' };
+      try {
+        await apiCall(params);
+        t.sent = true; save();
+        _apiCache = null; // next sync reads the new row
+      } catch (err) {
+        t.sendError = err.message; save();
+        if (/no "\d{4}" tab|Name is empty|Amount|Date must/.test(err.message)) { showToast('Not saved to Sheet: ' + err.message, 'error'); continue; }
+        break; // offline or Sheet busy: try again later
+      }
+    }
+  } finally {
+    _qaSending = false;
+  }
+}
+window.addEventListener('online', sendPendingQuickAdds);
+
+// One JSONP request to your Apps Script with extra parameters (used for writes)
+function apiCall(params) {
+  const cfg = getApiConfig();
+  if (!cfg) return Promise.reject(new Error('Not connected to your Sheet'));
+  return new Promise((resolve, reject) => {
+    const cb = '_arthaApi' + (++_jsonpCounter);
+    const script = document.createElement('script');
+    const timer = setTimeout(() => { cleanup(); reject(new Error('Your Sheet did not answer in 30 seconds')); }, 30000);
+    function cleanup() { clearTimeout(timer); delete window[cb]; script.remove(); }
+    window[cb] = resp => {
+      cleanup();
+      if (!resp || !resp.ok) reject(new Error(resp && resp.error ? resp.error : 'Your Sheet sent no answer'));
+      else resolve(resp);
+    };
+    script.onerror = () => { cleanup(); reject(new Error('Could not reach your Sheet')); };
+    const qs = Object.entries(params).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+    script.src = cfg.url + (cfg.url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(cfg.key) + '&' + qs + '&callback=' + cb + '&t=' + Date.now();
+    document.head.appendChild(script);
+  });
 }
 
 // ── Analytics ──────────────────────────────────────────────
@@ -1062,7 +1228,8 @@ async function importFromSheets() {
   // so a broken sync can never leave you with an empty (or demo) dashboard.
   const backup = { transactions: transactions.slice(), cc: ccTransactions.slice(), petrol: petrolEntries.slice() };
   const restore = () => { transactions = backup.transactions; ccTransactions = backup.cc; petrolEntries = backup.petrol; save(); };
-  transactions = transactions.filter(t => !t.source || t.source === 'manual' || t.source === 'gmail');
+  // Quick adds already in your Sheet come back as Sheet rows, so drop the local copy; keep unsent ones.
+  transactions = transactions.filter(t => !t.source || t.source === 'manual' || t.source === 'gmail' || (t.source === 'quick' && !t.sent));
   ccTransactions = ccTransactions.filter(t => !t.source || t.source === 'manual');
 
   try {
@@ -1319,6 +1486,9 @@ async function manualSync() {
 
   btn.disabled = true;
 
+  // Step 0: send any quick adds still waiting, so this sync reads them back from your Sheet
+  try { await sendPendingQuickAdds(); } catch (e) { /* kept for the next try */ }
+
   // Step 1: Trigger Gmail Apps Script (if web app URL is stored in settings)
   const gmailWebAppUrl = localStorage.getItem('artha_gmail_webapp_url');
   if (gmailWebAppUrl && gmailWebAppUrl.startsWith('https://')) {
@@ -1435,6 +1605,18 @@ function init() {
   Chart.defaults.plugins.tooltip.padding = 10;
   Chart.defaults.plugins.tooltip.titleColor = '#f0f0f8';
   Chart.defaults.plugins.tooltip.bodyColor = '#888aaa';
+
+  // Before quick add, expenses added in Artha stayed on this device only. Send the
+  // last 30 days of those to your Sheet once, so none are missed.
+  if (!DB.get('manual_to_sheet_done', false)) {
+    const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    transactions.forEach(t => {
+      if (t.source === 'manual' && t.date >= since) { t.source = 'quick'; t.sent = false; t.sheetCat = t.catSource === 'you' ? t.category : ''; }
+    });
+    save();
+    DB.set('manual_to_sheet_done', true);
+  }
+  setTimeout(sendPendingQuickAdds, 1500); // anything added while offline
 
   const justConnected = handleConnectLink();
   if (justConnected) DB.set('last_sync', '');

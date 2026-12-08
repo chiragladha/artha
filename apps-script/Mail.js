@@ -28,8 +28,8 @@
 
 // ── Configuration ──────────────────────────────────────────
 const CONFIG = {
-  // Which sheet tab to write expenses to (current year)
-  EXPENSE_SHEET: '2026',
+  // Which sheet tab to write expenses to: the current year's tab ("2026", "2027", ...)
+  EXPENSE_SHEET: String(new Date().getFullYear()),
   
   // How far back to look for emails (in days)
   LOOKBACK_DAYS: 7,
@@ -203,7 +203,7 @@ function syncGmailToSheet() {
       const month = getMonthName(parseInt(dateParts[1]));
       const dateStr = dateParts[2] + '/' + dateParts[1]; // DD/MM format
       
-      sheet.appendRow([
+      writeExpenseRow_(sheet, [   // Api.js: lands right under your last entry
         month,            // Column A: Month
         dateStr,          // Column B: Date (DD/MM)
         entry.name,       // Column C: Name
@@ -412,23 +412,7 @@ function manualSync() {
   SpreadsheetApp.getUi().alert('Sync complete! Check the ' + CONFIG.EXPENSE_SHEET + ' tab.');
 }
 
-// ── Web App Endpoint ───────────────────────────────────────
-// This allows Artha dashboard to trigger Gmail sync via HTTP GET.
-// Deploy as Web App: Deploy → New Deployment → Web App
-//   Execute as: Me | Who has access: Anyone
-// Then copy the web app URL into Artha Settings.
-function doGet(e) {
-  try {
-    syncGmailToSheet();
-    return ContentService
-      .createTextOutput(JSON.stringify({ ok: true, message: 'Gmail sync complete' }))
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService
-      .createTextOutput(JSON.stringify({ ok: false, error: err.message }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
+// The web app endpoint (doGet) lives in Api.js: it serves Artha your data and can run this sync.
 
 // ── Menu ───────────────────────────────────────────────────
 function onOpen() {
@@ -436,27 +420,10 @@ function onOpen() {
     .addItem('Sync Gmail Now', 'manualSync')
     .addItem('Setup Auto-Sync (every 15 min)', 'setupTrigger')
     .addItem('Remove Auto-Sync', 'removeTrigger')
-    .addItem('Show Web App URL (for Artha)', 'showWebAppUrl')
+    .addSeparator()
+    .addItem('Set up Artha connection', 'setupArthaConnection')
+    .addItem('Reset Artha key (if it leaked)', 'resetArthaKey')
     .addToUi();
-}
-
-function showWebAppUrl() {
-  const url = ScriptApp.getService().getUrl();
-  if (url) {
-    SpreadsheetApp.getUi().alert(
-      '📋 Your Artha Web App URL:\n\n' + url +
-      '\n\nCopy and paste this into:\nArtha → Settings → Gmail Integration → Web App URL'
-    );
-  } else {
-    SpreadsheetApp.getUi().alert(
-      '⚠️ Not deployed yet!\n\n' +
-      'Go to: Extensions → Apps Script → Deploy → New Deployment\n' +
-      'Type: Web App\n' +
-      'Execute as: Me\n' +
-      'Who has access: Anyone\n\n' +
-      'Then click "Show Web App URL" again.'
-    );
-  }
 }
 
 function setupTrigger() {

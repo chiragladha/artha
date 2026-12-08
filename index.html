@@ -26,7 +26,7 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 
-    <link rel="stylesheet" href="styles.css?v=9" />
+    <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 
 <body>
@@ -120,7 +120,7 @@
                 <span class="watermark-mobile">Made with ❤️ by Chirag Ladha</span>
             </div>
         </div>
-        <button class="btn-primary btn-sm" onclick="openAddExpenseModal()">+ Add</button>
+        <button class="btn-primary btn-sm" onclick="openQuickAdd()">+ Add</button>
     </header>
 
     <!-- Mobile Bottom Nav -->
@@ -182,7 +182,7 @@
                 <div class="header-actions">
                     <select class="month-picker" id="dashboard-month-select" onchange="updateDashboard()">
                     </select>
-                    <button class="btn-primary" onclick="openAddModal()">
+                    <button class="btn-primary" onclick="openQuickAdd()">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16"
                             height="16">
                             <line x1="12" y1="5" x2="12" y2="19" />
@@ -285,7 +285,7 @@
                         </svg>
                         Import CSV
                     </button>
-                    <button class="btn-primary" onclick="openAddModal()">
+                    <button class="btn-primary" onclick="openQuickAdd()">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16"
                             height="16">
                             <line x1="12" y1="5" x2="12" y2="19" />
@@ -962,6 +962,45 @@
     </div>
 
     <!-- Toast -->
+    <!-- Quick add: one tap from anywhere, saved to your Sheet -->
+    <button class="fab" id="fab-add" onclick="openQuickAdd()" aria-label="Add an expense">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="26" height="26">
+            <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+    </button>
+
+    <div class="modal-overlay qa-overlay" id="modal-quick" onclick="closeModalOutside(event, 'modal-quick')">
+        <form class="modal qa-sheet" onsubmit="saveQuickAdd(event)" autocomplete="off">
+            <div class="qa-grab"></div>
+            <div class="qa-amount-row">
+                <span class="qa-rupee">₹</span>
+                <input id="qa-amount" class="qa-amount" type="text" inputmode="decimal" placeholder="0"
+                    aria-label="Amount" oninput="qaAmountInput(this)" />
+            </div>
+            <input id="qa-name" class="form-input qa-name" type="text" placeholder="What was it for?"
+                aria-label="What was it for" oninput="qaRender()" enterkeyhint="done" />
+            <div class="qa-chips" id="qa-suggest" aria-label="Recent"></div>
+
+            <div class="qa-label">Category</div>
+            <div class="qa-chips qa-scroll" id="qa-cats"></div>
+
+            <div class="qa-row">
+                <div>
+                    <div class="qa-label">Paid by</div>
+                    <div class="qa-chips" id="qa-modes"></div>
+                </div>
+                <div>
+                    <div class="qa-label">When</div>
+                    <div class="qa-chips" id="qa-dates"></div>
+                </div>
+            </div>
+            <input type="date" id="qa-date" class="form-input qa-date-input" aria-label="Pick a date" onchange="qaPickDate(this.value)" />
+
+            <button type="submit" class="btn-primary qa-save" id="qa-save">Add</button>
+            <div class="qa-foot" id="qa-foot"></div>
+        </form>
+    </div>
+
     <div class="toast" id="toast"></div>
 
     <!-- Gmail Sync Overlay -->
@@ -975,7 +1014,7 @@
 
     <!-- If anything fails to load or crashes, say so on screen instead of showing ₹0 -->
     <script>
-        window.ARTHA_VERSION = '9';
+        window.ARTHA_VERSION = '10';
         function arthaShowError(msg) {
             if (document.getElementById('artha-error')) return;
             const bar = document.createElement('div');
@@ -991,8 +1030,8 @@
         window.addEventListener('error', e => arthaShowError(e.message || ('Could not load ' + (e.target && (e.target.src || e.target.href)))), true);
         window.addEventListener('unhandledrejection', e => arthaShowError(e.reason && e.reason.message || e.reason));
     </script>
-    <script src="engine.js?v=9"></script>
-    <script src="app.js?v=9"></script>
+    <script src="engine.js?v=10"></script>
+    <script src="app.js?v=10"></script>
 
     <!-- Service Worker Registration -->
     <script>

@@ -15,3 +15,7 @@ Thumbs.db
 tests/node_modules/
 tests/package*.json
 tests/qc-*.png
+
+# Apps Script: your own script ID and web app address stay local
+apps-script/.clasp.json
+apps-script/Config.js

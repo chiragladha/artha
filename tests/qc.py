@@ -15,6 +15,8 @@ situations that have broken Artha before:
   S7  phone width: nothing wider than the screen, bottom nav visible
   S8  engine unit checks (categoriser + forecast) in Node
   S9  private Sheet: connect link, wrong key, device not connected, SW never caches Sheet data
+  S10 quick add: saved to the Sheet once (retries never duplicate), offline entries wait and
+      go later, expenses left on the device by older versions are sent once
 
 Exit code 0 = all passed. Anything else = do not push.
 Needs: pip install playwright (Chrome at $CHROME or Playwright's Chromium),
@@ -110,6 +112,7 @@ def main():
     base = f'http://127.0.0.1:{PORT}/index.html'
     sheet_mode = {'v': 'ok'}  # ok | down | empty
     api_calls = []
+    added = {}  # cid -> row written by action=add (stands in for Api.js addExpense_)
 
     def api(route):  # stands in for artha-api.gs
         url = route.request.url
@@ -120,6 +123,17 @@ def main():
             return route.fulfill(status=500, body='down')
         if key != API_KEY:
             body = {'ok': False, 'error': 'Wrong key: open the latest connect link'}
+        elif 'action=add' in url:
+            q = {k: unquote(v.replace('+', ' ')) for k, v in re.findall(r'[?&]([^=&]+)=([^&]*)', url)}
+            if q['cid'] in added:
+                body = {'ok': True, 'added': 'already'}
+            else:
+                y, m, d = q['date'].split('-')
+                tab = tables.setdefault(y, {'cols': [{}] * 6, 'rows': [{'c': [{'v': 'Month'}, {'v': 'Date'}, {'v': 'Name '}, {'v': 'Amount '}, {'v': 'Mode'}, {'v': 'Key'}]}]})
+                if 'credit card' not in q['mode'].lower():
+                    tab['rows'].append({'c': [{'v': 'x'}, {'v': f'{d}/{m}'}, {'v': q['name']}, {'v': float(q['amount'])}, {'v': q['mode']}, {'v': q['cat']} if q['cat'] else None]})
+                added[q['cid']] = q
+                body = {'ok': True, 'added': 'added'}
         else:
             body = {'ok': True, 'tabs': tables if sheet_mode['v'] == 'ok' else {}}
         route.fulfill(status=200, content_type='application/javascript', body=f'{cb}({json.dumps(body)})')
@@ -182,7 +196,14 @@ def main():
             'artha_transactions': json.dumps([{'id': 'old1', 'date': today.replace(day=1).isoformat(), 'name': 'Lunch', 'amount': 250, 'mode': 'UPI', 'category': 'Food', 'source': 'sheets_' + str(today.year)}]),
             'artha_cc_transactions': json.dumps([{'id': 'c1', 'date': '2026-02-10', 'expense': 'Amazon Annual', 'amount': 1499, 'card': 'Millennia', 'status': 'Not Paid', 'dueDate': '2026-03-10'}]),
             'artha_last_sync': json.dumps(dt.datetime.now().isoformat()),
+            'artha_api': API_CFG,
         }
+        legacy_tx = json.loads(legacy['artha_transactions'])
+        legacy_tx += [  # added in Artha before quick add: lived only on the device
+            {'id': 'man1recent', 'date': today.isoformat(), 'name': 'QC Talab', 'amount': 20, 'mode': 'UPI', 'category': 'Others', 'notes': '', 'source': 'manual'},
+            {'id': 'man2old', 'date': (today - dt.timedelta(days=90)).isoformat(), 'name': 'QC Old Manual', 'amount': 55, 'mode': 'Cash', 'category': 'Others', 'notes': '', 'source': 'manual'},
+        ]
+        legacy['artha_transactions'] = json.dumps(legacy_tx)
         for label, state in [('v1/v2 saved data', legacy), ('data saved by this version', json.loads(saved_state))]:
             ctx, pg, errs = new_page()
             pg.goto(base)
@@ -192,6 +213,12 @@ def main():
             check(f'S2 {label}: app starts (subtitle set by code)', sub != 'February 2026' and sub.strip() != '', sub)
             check(f'S2 {label}: month menu filled', pg.evaluate("document.getElementById('dashboard-month-select').options.length > 0"))
             check(f'S2 {label}: no page errors', not errs, '; '.join(errs[:3]))
+            if label.startswith('v1'):
+                pg.wait_for_timeout(1500)
+                check('S10 device-only expense from last 30 days sent to Sheet once', 'man1recent' in added and pg.evaluate("transactions.find(t => t.id === 'man1recent').sent === true"))
+                check('S10 older device-only expense left alone', 'man2old' not in added and pg.evaluate("transactions.some(t => t.id === 'man2old' && t.source === 'manual')"))
+                pg.reload(); pg.wait_for_timeout(1500)
+                check('S10 device-only expenses sent only once (after reload)', sum(1 for c in added if c == 'man1recent') == 1 and pg.evaluate("transactions.filter(t => t.id === 'man1recent').length") == 1)
             ctx.close()
 
         print('S3/S4 Sheet unreachable or empty')
@@ -227,7 +254,7 @@ def main():
         ctx.close()
         sw = open(os.path.join(ROOT, 'sw.js')).read()
         check('S9 service worker never caches Sheet data', "script.google.com" in sw and 'never cached' in sw)
-        check('S9 no Sheet ID or key in public files', not re.search(r'1L22_p2ZHMus', ''.join(open(os.path.join(ROOT, f)).read() for f in ['app.js', 'index.html', 'engine.js', 'artha-api.gs'])))
+        check('S9 no Sheet ID or key in public files', not re.search(r'1L22_p2ZHMus', ''.join(open(os.path.join(ROOT, f)).read() for f in ['app.js', 'index.html', 'engine.js', 'apps-script/Api.js', 'apps-script/Mail.js', 'apps-script/OnEdit.js'])))
 
         print('S5 engine.js missing')
         ctx, pg, errs = new_page(block_engine=True)
@@ -254,12 +281,59 @@ def main():
         pg.evaluate(f"updateCategory('{tid}', 'Experience')")
         sync(pg)
         check('S6 re-categorise survives re-sync', pg.evaluate("transactions.filter(t => t.name === 'Laundry').every(t => t.category === 'Experience')"))
-        check('S6 manual expense survives re-sync', pg.evaluate("transactions.some(t => t.name === 'QC Coffee')"))
+        check('S6 Add Expense form saves to the Sheet', any(v['name'] == 'QC Coffee' for v in added.values()))
+        check('S6 added expense shows once after re-sync', pg.evaluate("transactions.filter(t => t.name === 'QC Coffee').length") == 1)
         pg.evaluate("window.confirm = () => true")
         qid = pg.evaluate("transactions.find(t => t.name === 'QC Coffee').id")
         pg.evaluate(f"deleteTxn('{qid}')")
         check('S6 delete expense', not pg.evaluate("transactions.some(t => t.name === 'QC Coffee')"))
         check('S6 no page errors', not errs, '; '.join(errs[:3]))
+        ctx.close()
+
+        print('S10 quick add')
+        ctx, pg, errs = new_page()
+        pg.goto(base); pg.evaluate('c => { localStorage.clear(); localStorage.setItem("artha_api", c); }', API_CFG); pg.reload(); pg.wait_for_timeout(600)
+        sync(pg)
+        pg.click('#fab-add'); pg.wait_for_timeout(200)
+        check('S10 + button opens quick add', pg.evaluate("document.getElementById('modal-quick').classList.contains('open')"))
+        check('S10 suggests your frequent names', pg.locator('#qa-suggest .qa-chip').count() > 0)
+        check('S10 save disabled until amount and name', pg.evaluate("document.getElementById('qa-save').disabled"))
+        pg.fill('#qa-amount', '1,234.567'); pg.dispatch_event('#qa-amount', 'input')
+        check('S10 amount cleaned (digits, 2 decimals)', pg.input_value('#qa-amount') == '1234.56', pg.input_value('#qa-amount'))
+        pg.fill('#qa-amount', '180'); pg.dispatch_event('#qa-amount', 'input')
+        pg.fill('#qa-name', 'QC Zomato'); pg.dispatch_event('#qa-name', 'input')
+        check('S10 category guessed as you type', pg.evaluate("qa.cat") == 'Food', str(pg.evaluate('qa.cat')))
+        pg.click('#qa-save'); pg.wait_for_timeout(800)
+        check('S10 shows in Artha at once', pg.evaluate("transactions.some(t => t.name === 'QC Zomato' && t.amount === 180)"))
+        check('S10 sent to the Sheet', pg.evaluate("transactions.find(t => t.name === 'QC Zomato').sent === true") and any(v['name'] == 'QC Zomato' for v in added.values()))
+        sync(pg)
+        check('S10 after sync: exactly one row, read back from the Sheet', pg.evaluate("transactions.filter(t => t.name === 'QC Zomato').length") == 1
+              and pg.evaluate("String(transactions.find(t => t.name === 'QC Zomato').source).startsWith('sheets_')"))
+        # Picking a category is remembered and written to the Key column
+        pg.click('#fab-add'); pg.fill('#qa-amount', '75'); pg.dispatch_event('#qa-amount', 'input')
+        pg.fill('#qa-name', 'QC Chai Tapri'); pg.dispatch_event('#qa-name', 'input')
+        pg.evaluate("qaPickCat('Experience')"); pg.click('#qa-save'); pg.wait_for_timeout(800)
+        check('S10 picked category sent as Key', any(v['name'] == 'QC Chai Tapri' and v['cat'] == 'Experience' for v in added.values()))
+        sync(pg)
+        check('S10 picked category kept after sync', pg.evaluate("transactions.find(t => t.name === 'QC Chai Tapri').category") == 'Experience')
+        # Offline / Sheet down: entry waits, is never lost, and goes on the next sync
+        sheet_mode['v'] = 'down'
+        pg.click('#fab-add'); pg.fill('#qa-amount', '40'); pg.dispatch_event('#qa-amount', 'input')
+        pg.fill('#qa-name', 'QC Offline Chai'); pg.dispatch_event('#qa-name', 'input'); pg.click('#qa-save'); pg.wait_for_timeout(800)
+        check('S10 Sheet down: entry kept on device, marked unsent', pg.evaluate("transactions.some(t => t.name === 'QC Offline Chai' && t.sent === false)"))
+        ok = pg.evaluate('importFromSheets()')
+        check('S10 Sheet down: unsent entry survives a failed sync', pg.evaluate("transactions.some(t => t.name === 'QC Offline Chai')"))
+        sheet_mode['v'] = 'ok'
+        pg.evaluate('sendPendingQuickAdds()'); pg.wait_for_timeout(800); sync(pg)
+        check('S10 back online: sent and shown exactly once', pg.evaluate("transactions.filter(t => t.name === 'QC Offline Chai').length") == 1
+              and sum(1 for v in added.values() if v['name'] == 'QC Offline Chai') == 1)
+        # A retry of an entry the Sheet already has must not add it twice
+        before = len([v for v in added.values()])
+        cid = next(c for c, v in added.items() if v['name'] == 'QC Zomato')
+        pg.evaluate("c => apiCall({action:'add', cid:c, date:'%s', name:'QC Zomato', amount:180, mode:'UPI', cat:''})" % today.isoformat(), cid)
+        check('S10 retry with the same id adds nothing', len(added) == before)
+        real = [e for e in errs if 'Failed to load resource' not in e]
+        check('S10 no page errors', not real, '; '.join(real[:3]))
         ctx.close()
 
         print('S7 phone width')
@@ -271,7 +345,17 @@ def main():
             wide = pg.evaluate('document.documentElement.scrollWidth - window.innerWidth')
             check(f'S7 {page}: no sideways scrolling', wide <= 1, f'{wide}px too wide')
         check('S7 bottom nav visible', pg.locator('.mobile-nav').first.is_visible() if pg.locator('.mobile-nav').count() else False)
+        pg.evaluate("navigateTo('dashboard')"); pg.wait_for_timeout(200)
+        fab = pg.locator('#fab-add').bounding_box(); nav = pg.locator('.mobile-nav').first.bounding_box()
+        check('S7 + button visible above the bottom nav', fab and nav and fab['y'] + fab['height'] <= nav['y'])
         pg.screenshot(path=os.path.join(TESTS, 'qc-phone.png'))
+        pg.click('#fab-add'); pg.fill('#qa-amount', '180'); pg.dispatch_event('#qa-amount', 'input')
+        pg.fill('#qa-name', 'Zomato'); pg.dispatch_event('#qa-name', 'input'); pg.wait_for_timeout(300)
+        wide = pg.evaluate('document.documentElement.scrollWidth - window.innerWidth')
+        check('S7 quick add: no sideways scrolling', wide <= 1, f'{wide}px too wide')
+        box = pg.locator('#qa-save').bounding_box()
+        check('S7 quick add: Add button on screen', box and box['y'] + box['height'] <= 844)
+        pg.screenshot(path=os.path.join(TESTS, 'qc-phone-quickadd.png'))
         ctx.close()
 
         pg_ctx, pg, errs = new_page()
