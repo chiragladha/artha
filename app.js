@@ -610,12 +610,13 @@ let _reviewBusy = {};     // rid -> true while its request runs
 
 function reviewItems() {
   const done = DB.get('review_done', []);
-  return DB.get('review', []).filter(x => x && x.rid && !done.includes(x.rid));
+  return DB.get('review', []).filter(x => x && x.rid && x.date && !done.includes(x.rid))
+    .map(x => Object.assign({}, x, { name: String(x.name == null ? '' : x.name), amount: Number(x.amount) || 0, date: String(x.date) }));
 }
 
 function reviewGuess(x) {
   // Artha's own guess for the name; Gmail's guess only if Artha has nothing better
-  const c = categorise(x.name);
+  const c = x.name ? categorise(x.name) : 'Others';
   return c !== 'Others' ? c : (CATEGORIES.includes(x.cat) ? x.cat : c);
 }
 
@@ -623,10 +624,17 @@ function reviewGuess(x) {
 function reviewDuplicate(x) {
   const t0 = new Date(x.date).getTime();
   return transactions.find(t => t.amount === Number(x.amount) && Math.abs(new Date(t.date).getTime() - t0) <= 864e5 &&
-    !(t.name.trim() === String(x.name).trim() && t.date === x.date) && t.source !== 'demo');
+    !(String(t.name || '').trim() === x.name.trim() && t.date === x.date) && t.source !== 'demo');
 }
 
 function renderReview() {
+  try { renderReviewInner(); } catch (err) {
+    console.error('Review card could not draw:', err);
+    const box = document.getElementById('review-card'); if (box) { box.hidden = true; box.innerHTML = ''; }
+  }
+}
+
+function renderReviewInner() {
   const box = document.getElementById('review-card');
   if (!box) return;
   const items = reviewItems().sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -677,7 +685,7 @@ function reviewPickCat(rid, c) {
 
 // Finds the Sheet row Artha already imported for this Gmail item
 function reviewTxn(x) {
-  return transactions.find(t => String(t.source || '').startsWith('sheets_') && t.date === x.date && t.amount === Number(x.amount) && t.name.trim() === String(x.name).trim());
+  return transactions.find(t => String(t.source || '').startsWith('sheets_') && t.date === x.date && t.amount === Number(x.amount) && String(t.name || '').trim() === x.name.trim());
 }
 
 async function reviewSend(x, params, onDone) {
@@ -1588,14 +1596,21 @@ async function importFromSheets() {
     showToast(`Imported ${totalImported} entries from Google Sheets!`, 'success');
     DB.set('last_sync', new Date().toISOString());
     document.getElementById('sync-status').textContent = 'Last sync: ' + new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  } catch (err) {
+    restore();
+    window._lastSyncError = err.message;
+    statusEl.innerHTML = `<div style="padding:12px;background:var(--danger-bg);border:1px solid var(--danger);border-radius:8px;color:var(--danger);font-size:13px">❌ Sync failed, your previous data is kept. ${escapeHtml(err.message)}</div>`;
+    showToast('Sync failed: ' + err.message, 'error');
+    return false;
+  }
+  // The data is saved. A drawing problem from here on must not undo the sync.
+  try {
     updateDashboard();
     buildMonthOptions('dashboard-month-select');
     updateFilterMonth();
   } catch (err) {
-    restore();
-    statusEl.innerHTML = `<div style="padding:12px;background:var(--danger-bg);border:1px solid var(--danger);border-radius:8px;color:var(--danger);font-size:13px">❌ Sync failed, your previous data is kept. ${err.message}</div>`;
-    showToast('Sync failed. Your previous data is kept.', 'error');
-    return false;
+    console.error('Dashboard could not draw after sync:', err);
+    showToast('Synced, but the dashboard hit an error: ' + err.message, 'error');
   }
   return true;
 }
@@ -1650,7 +1665,7 @@ async function manualSync() {
   statusEl.textContent = 'Pulling latest data from Google Sheets...';
   try {
     const ok = await importFromSheets();
-    if (!ok) throw new Error('previous data kept');
+    if (!ok) throw new Error((window._lastSyncError || 'unknown error') + ' (previous data kept)');
     const now = new Date();
     const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
     statusEl.textContent = `Last sync: ${now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}, ${timeStr}`;
@@ -1731,7 +1746,8 @@ function init() {
   buildMonthOptions('dashboard-month-select');
   updateFilterMonth();
 
-  updateDashboard();
+  // A drawing error must never stop startup (and with it the auto-sync below)
+  try { updateDashboard(); } catch (err) { console.error('Dashboard could not draw:', err); }
 
   // Update sync status
   const ls = DB.get('last_sync', '');

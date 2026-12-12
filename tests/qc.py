@@ -17,6 +17,7 @@ situations that have broken Artha before:
   S9  private Sheet: connect link, wrong key, device not connected, SW never caches Sheet data
   S11 Gmail review: rows the Gmail sync wrote show on the dashboard; Fix renames and
       teaches the category, a likely duplicate of your own entry can be removed, ✓ keeps
+  S12 messy Gmail review data or a drawing error never fails a sync or stops startup
   S10 quick add: saved to the Sheet once (retries never duplicate), offline entries wait and
       go later, expenses left on the device by older versions are sent once
 
@@ -412,6 +413,22 @@ def main():
         check('S11 after sync: review stays done, fixes came back from the Sheet', not pg.is_visible('#review-card')
               and pg.evaluate("transactions.filter(t => t.name === 'QC Chai').length") == 1 and not pg.evaluate("transactions.some(t => t.name === 'HUNGERBOX PVT')"))
         check('S11 no page errors', not errs, '; '.join(errs[:3]))
+        # Messy items from the real Gmail log must never break the dashboard or the sync
+        review.extend([
+            {'rid': 'w1', 'tab': y, 'date': today.isoformat(), 'name': 7308080808, 'amount': '159', 'mode': None, 'cat': None, 'status': 'new'},
+            {'rid': 'w2', 'tab': y, 'date': today.isoformat(), 'name': None, 'amount': None, 'status': 'new'},
+            {'rid': 'w3', 'tab': y, 'name': 'No date', 'amount': 10, 'status': 'new'},
+        ])
+        ok = sync(pg)
+        check('S12 messy review items: sync still succeeds', ok is True)
+        check('S12 messy review items: dashboard still drawn', num(pg.inner_text('#stat-total')) > 0)
+        pg.reload(); pg.wait_for_timeout(1200)
+        check('S12 messy review items: app starts and draws after reload', num(pg.inner_text('#stat-total')) > 0)
+        check('S12 no page errors', not [e for e in errs if 'could not draw' not in e.lower()], '; '.join(errs[:3]))
+        pg.evaluate("renderReviewInner = () => { throw new Error('boom') }; renderReview()")
+        check('S12 a review card crash is contained', pg.evaluate("document.getElementById('review-card').hidden") is True)
+        for r in review:
+            if r['rid'].startswith('w'): r['status'] = 'kept'
         ctx.close()
 
         pg_ctx, pg, errs = new_page()
