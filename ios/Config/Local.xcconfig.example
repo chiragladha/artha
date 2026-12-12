@@ -1,0 +1,3 @@
+// Copy to Local.xcconfig and fill in. Local.xcconfig is git-ignored.
+ARTHA_BUNDLE_PREFIX = com.yourname
+DEVELOPMENT_TEAM = YOURTEAMID

@@ -1,0 +1,6 @@
+// Shared build settings for Artha. Personal signing lives in Local.xcconfig (git-ignored).
+PRODUCT_BUNDLE_IDENTIFIER = $(ARTHA_BUNDLE_PREFIX).artha
+ARTHA_BUNDLE_PREFIX = com.example
+DEVELOPMENT_TEAM =
+CODE_SIGN_STYLE = Automatic
+#include? "Local.xcconfig"
