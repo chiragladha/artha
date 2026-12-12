@@ -15,6 +15,8 @@ situations that have broken Artha before:
   S7  phone width: nothing wider than the screen, bottom nav visible
   S8  engine unit checks (categoriser + forecast) in Node
   S9  private Sheet: connect link, wrong key, device not connected, SW never caches Sheet data
+  S11 Gmail review: rows the Gmail sync wrote show on the dashboard; Fix renames and
+      teaches the category, a likely duplicate of your own entry can be removed, ✓ keeps
   S10 quick add: saved to the Sheet once (retries never duplicate), offline entries wait and
       go later, expenses left on the device by older versions are sent once
 
@@ -60,6 +62,10 @@ def build_fixture(today):
         if rnd.random() < 0.03:
             rows.append((d, rnd.choice(['Shoes', 'Trip', 'Phone Cover', 'Concert']), rnd.randint(2500, 9000), 'UPI', 'Lifestyle'))
         d += dt.timedelta(days=1)
+    # Rows the Gmail sync wrote today (see REVIEW below); "Lunch" 245 is the same spend typed by hand
+    rows.append((today, 'Lunch', 245, 'UPI', 'Food'))
+    rows.append((today, '7308080808', 159, 'UPI', ''))
+    rows.append((today, 'HUNGERBOX PVT', 245, 'UPI', ''))
 
     def year_table(y):
         out = [{'c': [{'v': 'Month'}, {'v': 'Date'}, {'v': 'Name '}, {'v': 'Amount '}, {'v': 'Mode'}, {'v': 'Key'}]}]
@@ -113,6 +119,13 @@ def main():
     sheet_mode = {'v': 'ok'}  # ok | down | empty
     api_calls = []
     added = {}  # cid -> row written by action=add (stands in for Api.js addExpense_)
+    y = str(today.year)
+    review = [  # stands in for Api.js pendingReview_
+        {'rid': 'r1', 'tab': y, 'date': today.isoformat(), 'name': '7308080808', 'amount': 159, 'mode': 'UPI', 'cat': '', 'status': 'new'},
+        {'rid': 'r2', 'tab': y, 'date': today.isoformat(), 'name': 'HUNGERBOX PVT', 'amount': 245, 'mode': 'UPI', 'cat': 'Food', 'status': 'new'},
+        {'rid': 'r3', 'tab': '💳', 'date': today.isoformat(), 'name': 'AMAZON PAY', 'amount': 899, 'mode': 'Credit Card', 'cat': '', 'status': 'new'},
+    ]
+    review_calls = []
 
     def api(route):  # stands in for artha-api.gs
         url = route.request.url
@@ -123,6 +136,23 @@ def main():
             return route.fulfill(status=500, body='down')
         if key != API_KEY:
             body = {'ok': False, 'error': 'Wrong key: open the latest connect link'}
+        elif 'action=review' in url:
+            q = {k: unquote(v.replace('+', ' ')) for k, v in re.findall(r'[?&]([^=&]+)=([^&]*)', url)}
+            review_calls.append(q)
+            item = next((r for r in review if r['rid'] == q['rid']), None)
+            if not item:
+                body = {'ok': False, 'error': 'That review item is gone (already reviewed?)'}
+            else:
+                rows_y = tables[item['tab']]['rows'] if item['tab'] in tables else []
+                match = [r for r in rows_y if r['c'][2] and r['c'][2].get('v') == item['name'] and r['c'][3] and float(r['c'][3]['v']) == float(item['amount'])]
+                if q.get('do') == 'remove':
+                    for r in match[:1]: rows_y.remove(r)
+                    item['status'] = 'removed'
+                else:
+                    if q.get('name') and match: match[0]['c'][2] = {'v': q['name']}
+                    if q.get('cat') and match: match[0]['c'][5] = {'v': q['cat']}   # the Key lookup now resolves
+                    item['status'] = 'kept'
+                body = {'ok': True, 'review': item['status']}
         elif 'action=add' in url:
             q = {k: unquote(v.replace('+', ' ')) for k, v in re.findall(r'[?&]([^=&]+)=([^&]*)', url)}
             if q['cid'] in added:
@@ -135,7 +165,8 @@ def main():
                 added[q['cid']] = q
                 body = {'ok': True, 'added': 'added'}
         else:
-            body = {'ok': True, 'tabs': tables if sheet_mode['v'] == 'ok' else {}}
+            body = {'ok': True, 'tabs': tables if sheet_mode['v'] == 'ok' else {},
+                    'review': [{k: v for k, v in r.items() if k != 'status'} for r in review if r['status'] == 'new']}
         route.fulfill(status=200, content_type='application/javascript', body=f'{cb}({json.dumps(body)})')
 
     with sync_playwright() as p:
@@ -356,6 +387,31 @@ def main():
         box = pg.locator('#qa-save').bounding_box()
         check('S7 quick add: Add button on screen', box and box['y'] + box['height'] <= 844)
         pg.screenshot(path=os.path.join(TESTS, 'qc-phone-quickadd.png'))
+        ctx.close()
+
+        print('S11 Gmail review')
+        ctx, pg, errs = new_page()
+        pg.goto(base); pg.evaluate('c => { localStorage.clear(); localStorage.setItem("artha_api", c); }', API_CFG); pg.reload(); pg.wait_for_timeout(600)
+        sync(pg); pg.evaluate("navigateTo('dashboard')"); pg.wait_for_timeout(300)
+        check('S11 review card shows on the dashboard', pg.is_visible('#review-card') and pg.locator('#review-card .rv-item').count() == 3)
+        check('S11 likely duplicate flagged', 'you added' in pg.inner_text('#review-card') and 'Lunch' in pg.inner_text('#review-card'))
+        check('S11 card spend has no Fix (reviewed in Artha only)', pg.evaluate("reviewItems().filter(x => x.tab === '💳').length") == 1)
+        pg.evaluate("reviewFix('r1')"); pg.wait_for_timeout(100)
+        check('S11 Fix clears a bank code so you can type a real name', pg.input_value('#rv-name') == '')
+        pg.evaluate("reviewPickCat('r1', 'Food')"); pg.fill('#rv-name', 'QC Chai')
+        pg.evaluate("reviewSaveFix('r1')"); pg.wait_for_timeout(800)
+        call = next((c for c in review_calls if c['rid'] == 'r1'), {})
+        check('S11 Fix sends new name and pinned category', call.get('name') == 'QC Chai' and call.get('cat') == 'Food' and call.get('pin') == '1', str(call))
+        check('S11 Fix renames the row in Artha at once', pg.evaluate("transactions.some(t => t.name === 'QC Chai' && t.amount === 159 && t.category === 'Food')"))
+        pg.evaluate("window.confirm = () => true"); pg.evaluate("reviewRemove('r2')"); pg.wait_for_timeout(800)
+        check('S11 Remove clears the Gmail duplicate, keeps yours', not pg.evaluate("transactions.some(t => t.name === 'HUNGERBOX PVT')")
+              and pg.evaluate(f"transactions.some(t => t.name === 'Lunch' && t.amount === 245 && t.date === '{today.isoformat()}')"))
+        pg.evaluate("reviewKeep('r3')"); pg.wait_for_timeout(800)
+        check('S11 card hides when everything is reviewed', not pg.is_visible('#review-card'))
+        sync(pg)
+        check('S11 after sync: review stays done, fixes came back from the Sheet', not pg.is_visible('#review-card')
+              and pg.evaluate("transactions.filter(t => t.name === 'QC Chai').length") == 1 and not pg.evaluate("transactions.some(t => t.name === 'HUNGERBOX PVT')"))
+        check('S11 no page errors', not errs, '; '.join(errs[:3]))
         ctx.close()
 
         pg_ctx, pg, errs = new_page()

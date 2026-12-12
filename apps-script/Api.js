@@ -37,9 +37,11 @@ function doGet(e) {
     try {
       if (p.action === 'add') {
         body = { ok: true, added: addExpense_(p) };
+      } else if (p.action === 'review') {
+        body = { ok: true, review: reviewAction_(p) };
       } else {
         const synced = p.sync === '1' ? syncLocked_() : undefined;
-        body = { ok: true, at: new Date().toISOString(), tabs: readTabs_() };
+        body = { ok: true, at: new Date().toISOString(), tabs: readTabs_(), review: pendingReview_() };
         if (synced !== undefined) body.synced = synced;
       }
     } catch (err) {
@@ -62,10 +64,12 @@ function syncLocked_() {
 }
 
 // ── Add an expense from the app ──────────────────────────────
-// ?action=add&cid=<id from the app>&date=YYYY-MM-DD&name=&amount=&mode=&cat=
+// ?action=add&cid=<id from the app>&date=YYYY-MM-DD&name=&amount=&mode=&cat=&pin=1
 // Writes one row to that year's tab (or the 💳 tab for card spends), in the same
 // format as the Gmail sync. The same cid is never written twice, so the app can
-// safely retry after a dropped connection.
+// safely retry after a dropped connection. The category goes into the Key tab
+// (the Sheet's own lookup), never over the row's formula: pin=1 means you picked
+// it, so it replaces any older mapping; otherwise it only fills in a missing name.
 function addExpense_(p) {
   const cid = String(p.cid || '');
   const date = String(p.date || '');
@@ -92,8 +96,8 @@ function addExpense_(p) {
     } else {
       const tab = ss.getSheetByName(y);
       if (!tab) throw new Error('Your Sheet has no "' + y + '" tab yet: add one, then try again');
-      // Same columns as the Gmail sync, plus your category in F ("Key") when you picked one
-      writeExpenseRow_(tab, [getMonthName(parseInt(m, 10)), d + '/' + m, name, amount, mode, cat]);
+      writeExpenseRow_(tab, [d + '/' + m, name, amount, mode]);
+      if (cat) setKeyCategory_(ss, name, cat, p.pin === '1');
     }
 
     done.push(cid);
@@ -104,22 +108,135 @@ function addExpense_(p) {
   }
 }
 
-// Writes right under your last entry, not below the empty rows that only have
-// a "UPI" dropdown filled in (appendRow would skip past those to the very bottom).
+// Writes date, name, amount, mode into B:E right under your last entry (not below
+// the empty rows that only have a "UPI" dropdown, where appendRow would land).
+// Columns F:I are your formulas (category lookup, month, day): they are never
+// overwritten, and copied down from above if this row has none yet.
 function writeExpenseRow_(tab, row) {
   const last = tab.getLastRow();
-  let target = last + 1;
+  let target = 2;
   if (last > 1) {
-    const names = tab.getRange(2, 2, last - 1, 2).getValues();   // columns B (date) and C (name)
-    let lastUsed = 1;
-    for (let i = names.length - 1; i >= 0; i--) {
-      if (names[i][0] !== '' || names[i][1] !== '') { lastUsed = i + 2; break; }
+    const bc = tab.getRange(2, 2, last - 1, 2).getValues();   // columns B (date) and C (name)
+    for (let i = bc.length - 1; i >= 0; i--) {
+      if (bc[i][0] !== '' || bc[i][1] !== '') { target = i + 3; break; }
     }
-    target = lastUsed + 1;
   }
-  const values = row[5] ? row : row.slice(0, 5);   // leave the Key column alone unless you picked a category
-  tab.getRange(target, 1, 1, values.length).setValues([values]);
+  tab.getRange(target, 2, 1, 4).setValues([row.slice(0, 4)]);
+  ensureFormulas_(tab, target);
   return target;
+}
+
+function ensureFormulas_(tab, row) {
+  if (row < 3 || tab.getRange(row, 6).getFormula()) return;
+  const width = 4;                                              // F:I
+  const above = tab.getRange(2, 6, row - 2, 1).getFormulas();
+  for (let i = above.length - 1; i >= 0; i--) {
+    if (above[i][0]) {
+      tab.getRange(i + 2, 6, 1, width).copyTo(tab.getRange(row, 6, 1, width), SpreadsheetApp.CopyPasteType.PASTE_FORMULA, false);
+      return;
+    }
+  }
+}
+
+// Key tab: column A name, column B category; your year tabs look names up here.
+// Only categories already used in the Key tab are written, so pivots keep working.
+function setKeyCategory_(ss, name, cat, overwrite) {
+  const key = ss.getSheetByName('Key');
+  if (!key || !name || !cat) return false;
+  const last = Math.max(key.getLastRow(), 2);
+  const rows = key.getRange(1, 1, last, 2).getValues();
+  const known = new Set(rows.slice(2).map(r => String(r[1]).trim()).filter(Boolean));
+  if (!known.has(cat)) return false;
+  // vlookup ignores case but not spaces: "dinner" finds "Dinner", "Dinner " is a different name
+  const want = String(name).toLowerCase();
+  for (let i = 2; i < rows.length; i++) {
+    if (String(rows[i][0]).toLowerCase() === want) {
+      if (overwrite && String(rows[i][1]).trim() !== cat) key.getRange(i + 1, 2).setValue(cat);
+      return true;
+    }
+  }
+  let lastUsed = 2;
+  for (let i = rows.length - 1; i >= 2; i--) if (String(rows[i][0]).trim() !== '') { lastUsed = i + 1; break; }
+  key.getRange(lastUsed + 1, 1, 1, 2).setValues([[name, cat]]);
+  return true;
+}
+
+// ── Gmail review list ────────────────────────────────────────
+// The Gmail sync logs every row it writes (logForReview_ in Mail.js). Artha shows
+// them as "to review": ✓ keeps it (and teaches the Key tab its category), Fix
+// renames it, Remove clears a duplicate of something you already added.
+const REVIEW_PROP = 'ARTHA_REVIEW';
+
+function reviewLog_() { return JSON.parse(PropertiesService.getScriptProperties().getProperty(REVIEW_PROP) || '[]'); }
+function saveReviewLog_(log) {
+  // Keep every unreviewed item, plus the last 50 reviewed ones; stay well under the 9 KB property limit
+  let keep = log.filter(x => x.status === 'new').concat(log.filter(x => x.status !== 'new').slice(-50));
+  while (JSON.stringify(keep).length > 8500 && keep.length) keep.shift();
+  PropertiesService.getScriptProperties().setProperty(REVIEW_PROP, JSON.stringify(keep));
+}
+
+function logForReview_(item) {
+  const log = reviewLog_();
+  log.push(Object.assign({ rid: Utilities.getUuid().slice(0, 8), status: 'new', at: new Date().toISOString() }, item));
+  saveReviewLog_(log);
+}
+
+function pendingReview_() {
+  return reviewLog_().filter(x => x.status === 'new')
+    .map(x => ({ rid: x.rid, tab: x.tab, date: x.date, name: x.name, amount: x.amount, mode: x.mode, cat: x.cat || '' }));
+}
+
+// ?action=review&rid=&do=keep|remove&name=<new name, optional>&cat=<category, optional>
+function reviewAction_(p) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const log = reviewLog_();
+    const item = log.find(x => x.rid === String(p.rid || ''));
+    if (!item) throw new Error('That review item is gone (already reviewed?)');
+    if (item.status !== 'new') return item.status;
+    const ss = sheet_();
+    const name = String(p.name || '').trim().slice(0, 120);
+    const cat = String(p.cat || '').trim().slice(0, 40);
+
+    if (item.tab !== '💳') {
+      const tab = ss.getSheetByName(item.tab);
+      const row = tab ? findLoggedRow_(tab, item) : 0;
+      if (p.do === 'remove') {
+        if (row) tab.getRange(row, 2, 1, 3).clearContent();     // B:D; the Mode dropdown and formulas stay
+        item.status = 'removed';
+      } else {
+        if (row && name && name !== item.name) { tab.getRange(row, 3).setValue(name); item.name = name; }
+        else if (!row && name) item.name = name;
+        if (cat) setKeyCategory_(ss, item.name, cat, !!name || p.pin === '1');
+        item.status = 'kept';
+      }
+      if (!row) item.note = 'row not found';
+    } else {
+      item.status = p.do === 'remove' ? 'dismissed' : 'kept';   // card rows: reviewed in Artha only
+    }
+    saveReviewLog_(log);
+    return item.status;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// The row the sync wrote, if it still holds the same date, name and amount
+// (rows above it may have been inserted or deleted since, so search nearby).
+function findLoggedRow_(tab, item) {
+  const last = tab.getLastRow();
+  if (last < 2) return 0;
+  const tz = tab.getParent().getSpreadsheetTimeZone();
+  const vals = tab.getRange(1, 2, last, 3).getValues();         // B:D
+  const want = item.date.slice(8, 10) + '/' + item.date.slice(5, 7);
+  const same = r => {
+    const d = r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'dd/MM') : String(r[0]);
+    return d === want && String(r[1]).trim() === String(item.name).trim() && Number(r[2]) === Number(item.amount);
+  };
+  if (item.row && item.row <= last && same(vals[item.row - 1])) return item.row;
+  for (let i = vals.length - 1; i >= 1; i--) if (same(vals[i])) return i + 1;
+  return 0;
 }
 
 function sheet_() {

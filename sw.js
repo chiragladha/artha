@@ -3,7 +3,7 @@
    v2 — Network-first for app files, cache-first for CDN assets
    ============================================================ */
 
-const CACHE_NAME = 'artha-v10';
+const CACHE_NAME = 'artha-v11';
 const APP_FILES = [
     './',
     './index.html',

@@ -222,6 +222,7 @@ function updateDashboard() {
   renderTrend();
   renderRecentTxns(monthTxns.slice().sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 8));
   renderCCDues();
+  renderReview();
 }
 
 // Card charges still marked "Not Paid" on the 💳 tab (shown beside the forecast, not added to it:
@@ -560,7 +561,9 @@ async function sendPendingQuickAdds() {
   try {
     const pending = transactions.filter(t => t.source === 'quick' && !t.sent).reverse();
     for (const t of pending) {
-      const params = { action: 'add', cid: t.id, date: t.date, name: t.name, amount: t.amount, mode: t.mode, cat: t.sheetCat || '' };
+      // Your pick replaces the Key tab's mapping (pin); Artha's own guess only fills in a name the Key tab lacks
+      const guess = t.category && t.category !== 'Others' ? t.category : '';
+      const params = { action: 'add', cid: t.id, date: t.date, name: t.name, amount: t.amount, mode: t.mode, cat: t.sheetCat || guess, pin: t.sheetCat ? 1 : '' };
       try {
         await apiCall(params);
         t.sent = true; save();
@@ -595,6 +598,143 @@ function apiCall(params) {
     const qs = Object.entries(params).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
     script.src = cfg.url + (cfg.url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(cfg.key) + '&' + qs + '&callback=' + cb + '&t=' + Date.now();
     document.head.appendChild(script);
+  });
+}
+
+// ── Gmail review ───────────────────────────────────────────
+// Rows the Gmail sync wrote since you last looked. ✓ keeps it and teaches your Key tab
+// its category; Fix renames it (bank names like "7308080808" become "Chai"); Remove
+// clears a duplicate of something you already added yourself.
+let _reviewEdit = null;   // rid being fixed
+let _reviewBusy = {};     // rid -> true while its request runs
+
+function reviewItems() {
+  const done = DB.get('review_done', []);
+  return DB.get('review', []).filter(x => x && x.rid && !done.includes(x.rid));
+}
+
+function reviewGuess(x) {
+  // Artha's own guess for the name; Gmail's guess only if Artha has nothing better
+  const c = categorise(x.name);
+  return c !== 'Others' ? c : (CATEGORIES.includes(x.cat) ? x.cat : c);
+}
+
+// Something you added yourself with the same amount within a day: likely the same spend
+function reviewDuplicate(x) {
+  const t0 = new Date(x.date).getTime();
+  return transactions.find(t => t.amount === Number(x.amount) && Math.abs(new Date(t.date).getTime() - t0) <= 864e5 &&
+    !(t.name.trim() === String(x.name).trim() && t.date === x.date) && t.source !== 'demo');
+}
+
+function renderReview() {
+  const box = document.getElementById('review-card');
+  if (!box) return;
+  const items = reviewItems().sort((a, b) => (a.date < b.date ? 1 : -1));
+  if (!items.length) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  const rows = items.map(x => {
+    const cat = reviewGuess(x);
+    const dup = x.tab !== '💳' ? reviewDuplicate(x) : null;
+    const busy = _reviewBusy[x.rid] ? ' busy' : '';
+    const rid = escapeHtml(x.rid);
+    if (_reviewEdit === x.rid) {
+      const looksLikeCode = /^[\d\s+*xX-]{6,}$/.test(x.name) || /@/.test(x.name);
+      return `<div class="rv-item rv-editing${busy}">
+        <input class="form-input rv-name" id="rv-name" value="${looksLikeCode ? '' : escapeHtml(x.name)}" placeholder="What was ${fmtAmt(x.amount)} for? (was ${escapeHtml(x.name)})" />
+        <div class="qa-chips qa-scroll rv-cats">${CATEGORIES.filter(c => c !== 'Credit Card Spends').map(c =>
+          `<button type="button" class="qa-chip${c === (x._cat || cat) ? ' on' : ''}" onclick="reviewPickCat('${rid}','${c}')">${CAT_EMOJI[c] || ''} ${c}</button>`).join('')}</div>
+        <div class="rv-actions"><button class="btn-ghost btn-sm" onclick="reviewCancel()">Cancel</button><button class="btn-primary btn-sm" onclick="reviewSaveFix('${rid}')">Save</button></div>
+      </div>`;
+    }
+    return `<div class="rv-item${busy}">
+      <div class="rv-icon" style="background:${CAT_COLORS[cat] || '#6b7280'}22">${CAT_EMOJI[cat] || '📦'}</div>
+      <div class="rv-main">
+        <div class="rv-name-line"><span class="rv-title">${escapeHtml(x.name)}</span><span class="rv-amt">${fmtAmt(x.amount)}</span></div>
+        <div class="rv-sub">${fmtDate(x.date)} · ${escapeHtml(x.mode || 'UPI')} · ${cat}${dup ? ` · <span class="rv-dup">you added “${escapeHtml(dup.name)}” too</span>` : ''}</div>
+      </div>
+      <div class="rv-actions">
+        ${dup ? `<button class="btn-ghost btn-sm rv-remove" onclick="reviewRemove('${rid}')" title="Remove this Gmail row: you already added it">Duplicate</button>` : ''}
+        ${x.tab !== '💳' ? `<button class="btn-ghost btn-sm" onclick="reviewFix('${rid}')">Fix</button>` : ''}
+        <button class="btn-primary btn-sm rv-ok" onclick="reviewKeep('${rid}')" aria-label="Looks right">✓</button>
+      </div>
+    </div>`;
+  }).join('');
+  box.innerHTML = `<div class="rv-head"><div><h3>From Gmail · ${items.length} to review</h3><p>Your bank emails added these. Tap ✓ if they're right.</p></div>
+    ${items.length > 1 && !_reviewEdit ? `<button class="btn-ghost btn-sm" onclick="reviewKeepAll()">All good</button>` : ''}</div>${rows}`;
+  if (_reviewEdit) setTimeout(() => { const el = document.getElementById('rv-name'); if (el && !el.value) el.focus(); }, 30);
+}
+
+function reviewFix(rid) { _reviewEdit = rid; renderReview(); }
+function reviewCancel() { _reviewEdit = null; renderReview(); }
+function reviewPickCat(rid, c) {
+  const x = DB.get('review', []).find(i => i.rid === rid);
+  if (!x) return;
+  const name = document.getElementById('rv-name')?.value;
+  x._cat = c; DB.set('review', DB.get('review', []).map(i => i.rid === rid ? x : i));
+  renderReview();
+  if (name != null) document.getElementById('rv-name').value = name;
+}
+
+// Finds the Sheet row Artha already imported for this Gmail item
+function reviewTxn(x) {
+  return transactions.find(t => String(t.source || '').startsWith('sheets_') && t.date === x.date && t.amount === Number(x.amount) && t.name.trim() === String(x.name).trim());
+}
+
+async function reviewSend(x, params, onDone) {
+  _reviewBusy[x.rid] = true; renderReview();
+  try {
+    await apiCall(Object.assign({ action: 'review', rid: x.rid }, params));
+    const done = DB.get('review_done', []); done.push(x.rid); DB.set('review_done', done.slice(-200));
+    onDone();
+    save();
+    updateDashboard();
+    if (document.getElementById('page-transactions').classList.contains('active')) renderTransactions();
+    return true;
+  } catch (err) {
+    if (/gone/.test(err.message)) { const done = DB.get('review_done', []); done.push(x.rid); DB.set('review_done', done); }
+    else showToast('Could not update your Sheet: ' + err.message, 'error');
+    return false;
+  } finally {
+    delete _reviewBusy[x.rid]; renderReview();
+  }
+}
+
+function reviewKeep(rid, quiet) {
+  const x = reviewItems().find(i => i.rid === rid); if (!x) return Promise.resolve(false);
+  const cat = reviewGuess(x);
+  return reviewSend(x, { do: 'keep', cat }, () => { if (!quiet) showToast(`Kept ${x.name} · ${fmtAmt(x.amount)}`, 'success'); });
+}
+
+async function reviewKeepAll() {
+  for (const x of reviewItems()) {
+    if (x.tab !== '💳' && reviewDuplicate(x)) continue; // possible duplicates need a look
+    await reviewKeep(x.rid, true);
+  }
+  const left = reviewItems().length;
+  showToast(left ? `Done. ${left} left that look like duplicates.` : 'All reviewed', 'success');
+}
+
+function reviewSaveFix(rid) {
+  const x = reviewItems().find(i => i.rid === rid); if (!x) return;
+  const name = (document.getElementById('rv-name').value || '').trim() || x.name;
+  const cat = x._cat || reviewGuess(x);
+  reviewSend(x, { do: 'keep', name: name !== x.name ? name : '', cat, pin: 1 }, () => {
+    const t = reviewTxn(x);
+    if (t) { t.name = name; t.category = cat; t.catSource = 'you'; }
+    const k = E.normName(name); if (k) catRules[k] = cat;   // Artha remembers, like re-categorising
+    _reviewEdit = null;
+    showToast(`Saved as ${name} · ${cat}`, 'success');
+  });
+}
+
+function reviewRemove(rid) {
+  const x = reviewItems().find(i => i.rid === rid); if (!x) return;
+  const dup = reviewDuplicate(x);
+  if (!confirm(`Remove the Gmail row "${x.name}" ${fmtAmt(x.amount)}?${dup ? `\n\nYou already have "${dup.name}" ${fmtAmt(dup.amount)} on ${fmtDate(dup.date)}.` : ''}\n\nIt is cleared from your Sheet.`)) return;
+  reviewSend(x, { do: 'remove' }, () => {
+    const t = reviewTxn(x);
+    if (t) transactions = transactions.filter(o => o !== t);
+    showToast('Removed the duplicate', 'success');
   });
 }
 
@@ -1161,6 +1301,7 @@ function fetchAllTabs() {
     window[cb] = resp => {
       cleanup();
       if (!resp || !resp.ok) { reject(new Error(resp && resp.error ? resp.error : 'Your Sheet sent no data')); return; }
+      if (Array.isArray(resp.review)) { DB.set('review', resp.review); }   // Gmail rows waiting for you
       resolve(resp.tabs || {});
     };
     script.onerror = () => { cleanup(); reject(new Error('Could not reach your Apps Script. Check the address in Settings.')); };

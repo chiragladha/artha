@@ -203,13 +203,9 @@ function syncGmailToSheet() {
       const month = getMonthName(parseInt(dateParts[1]));
       const dateStr = dateParts[2] + '/' + dateParts[1]; // DD/MM format
       
-      writeExpenseRow_(sheet, [   // Api.js: lands right under your last entry
-        month,            // Column A: Month
-        dateStr,          // Column B: Date (DD/MM)
-        entry.name,       // Column C: Name
-        entry.amount,     // Column D: Amount
-        entry.mode,       // Column E: Mode
-      ]);
+      // Api.js: B:E right under your last entry; your F:I formulas are kept
+      const row = writeExpenseRow_(sheet, [dateStr, entry.name, entry.amount, entry.mode]);
+      logForReview_({ tab: sheet.getName(), row: row, date: entry.date, name: entry.name, amount: entry.amount, mode: entry.mode, cat: entry.category });
     });
     
     Logger.log('✅ Added ' + expenseEntries.length + ' new expense transactions');
@@ -219,6 +215,7 @@ function syncGmailToSheet() {
   
   // ── Write CC entries to 💳 tab ──────────────────────────────
   if (ccEntries.length > 0) {
+    ccEntries.forEach(e => { e.fromGmail = true; });
     writeCCEntries(ss, ccEntries);
   }
   
@@ -304,6 +301,7 @@ function writeCCEntries(ss, ccEntries) {
     
     existingKeys.add(key);
     ccAdded++;
+    if (entry.fromGmail) logForReview_({ tab: '💳', row: ccSheet.getLastRow(), date: entry.date, name: entry.name, amount: entry.amount, mode: 'Credit Card', cat: entry.category || '' });
   });
   
   Logger.log('✅ Added ' + ccAdded + ' CC transactions to 💳 tab');
