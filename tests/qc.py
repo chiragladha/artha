@@ -208,6 +208,13 @@ def main():
         pg.goto(base + '#connect=' + quote(API_URL, safe='') + '|' + API_KEY); pg.wait_for_timeout(800)
         check('S9 connect link stores the connection', pg.evaluate("JSON.parse(localStorage.getItem('artha_api') || 'null')") == json.loads(API_CFG))
         check('S9 connect link removes the key from the address bar', '#connect' not in pg.url)
+        # iPhone home-screen app: the link is pasted into Settings instead of opened
+        pg.evaluate("localStorage.removeItem('artha_api')")
+        pg.evaluate("navigateTo('settings')")
+        pg.fill('#api-url', 'https://chiragladha.github.io/artha/#connect=' + quote(API_URL, safe='') + '|' + API_KEY)
+        pg.evaluate("saveConnection()"); pg.wait_for_timeout(300)
+        check('S9 pasting the whole connect link in Settings connects', pg.evaluate("JSON.parse(localStorage.getItem('artha_api') || 'null')") == json.loads(API_CFG))
+        check('S9 pasted link: key not left on screen', API_KEY not in pg.input_value('#api-url') and pg.input_value('#api-key') == '')
         check('S1 first sync succeeds', sync(pg) is True)
         n_expected = len(rows)
         n_got = pg.evaluate("transactions.filter(t => String(t.source).startsWith('sheets_')).length")

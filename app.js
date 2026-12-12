@@ -1115,7 +1115,13 @@ function renderConnection() {
 
 function saveConnection() {
   try {
-    setApiConfig(document.getElementById('api-url').value, document.getElementById('api-key').value);
+    // The whole connect link can be pasted into the first box: on iPhone the home-screen
+    // app keeps its own storage, so a link opened in Safari does not connect it.
+    const pasted = document.getElementById('api-url').value.trim();
+    const m = /#connect=([^|]+)\|(.+)$/.exec(pasted);
+    if (m) setApiConfig(decodeURIComponent(m[1]), decodeURIComponent(m[2]).trim());
+    else setApiConfig(pasted, document.getElementById('api-key').value);
+    document.getElementById('api-url').value = m ? decodeURIComponent(m[1]) : pasted;
     document.getElementById('api-key').value = '';
     renderConnection();
     showToast('Saved. Syncing now…', 'success');
@@ -1299,7 +1305,7 @@ function handleConnectLink() {
 
 function fetchAllTabs() {
   const cfg = getApiConfig();
-  if (!cfg) return Promise.reject(new Error('Not connected to your Sheet yet. Open your connect link, or add it in Settings.'));
+  if (!cfg) return Promise.reject(new Error('This device is not connected to your Sheet yet. Go to Settings and paste your connect link.'));
   if (_apiCache && Date.now() - _apiCache.at < 60000) return _apiCache.promise;
   const promise = new Promise((resolve, reject) => {
     const cb = '_arthaApi' + (++_jsonpCounter);

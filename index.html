@@ -26,7 +26,7 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 
-    <link rel="stylesheet" href="styles.css?v=12" />
+    <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 
 <body>
@@ -697,11 +697,11 @@
                         <p>Artha reads your private Sheet through your own Apps Script (artha-api.gs). The address and key stay on this device. Easiest: open your connect link once on each device.</p>
                         <div class="settings-status" id="api-status">Not connected on this device</div>
                         <div class="form-group">
-                            <label for="api-url">Apps Script web app address</label>
-                            <input type="url" class="form-input" id="api-url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" />
+                            <label for="api-url">Connect link (or Apps Script web app address)</label>
+                            <input type="text" class="form-input" id="api-url" placeholder="Paste the link from 💰 Artha → Set up Artha connection" autocomplete="off" autocapitalize="off" spellcheck="false" />
                         </div>
                         <div class="form-group">
-                            <label for="api-key">Secret key</label>
+                            <label for="api-key">Secret key (not needed if you pasted the connect link)</label>
                             <input type="password" class="form-input" id="api-key" placeholder="From the Apps Script log" autocomplete="off" />
                         </div>
                         <div class="settings-actions" style="margin-bottom:10px">
@@ -1017,7 +1017,7 @@
 
     <!-- If anything fails to load or crashes, say so on screen instead of showing ₹0 -->
     <script>
-        window.ARTHA_VERSION = '12';
+        window.ARTHA_VERSION = '13';
         function arthaShowError(msg) {
             if (document.getElementById('artha-error')) return;
             const bar = document.createElement('div');
@@ -1033,8 +1033,8 @@
         window.addEventListener('error', e => arthaShowError(e.message || ('Could not load ' + (e.target && (e.target.src || e.target.href)))), true);
         window.addEventListener('unhandledrejection', e => arthaShowError(e.reason && e.reason.message || e.reason));
     </script>
-    <script src="engine.js?v=12"></script>
-    <script src="app.js?v=12"></script>
+    <script src="engine.js?v=13"></script>
+    <script src="app.js?v=13"></script>
 
     <!-- Service Worker Registration -->
     <script>
